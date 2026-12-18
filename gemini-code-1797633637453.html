@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIPINTAR 13 - LMS SMP Negeri 13 Bandar Lampung</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .print-sheet { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+    }
+    .brand-grad { background: linear-gradient(135deg, #0f294a 0%, #1d4ed8 60%, #0284c7 100%); }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- LOGIN MODAL / SCREEN -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4 brand-grad">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+      <div class="p-6 text-white brand-grad">
+        <div class="text-xs uppercase tracking-widest text-sky-200 font-semibold">SMP Negeri 13 Bandar Lampung</div>
+        <h1 class="text-2xl font-bold mt-1">SIPINTAR 13 LMS</h1>
+        <p class="text-sm text-sky-100 mt-1">Jl. Marga No. 57, Beringin Raya, Kemiling</p>
+      </div>
+      <form id="loginForm" class="p-6 space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Peran Pengguna</label>
+          <select id="loginRole" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-600 outline-none">
+            <option value="siswa">Siswa (NISN)</option>
+            <option value="guru">Guru (NIP / NUPTK)</option>
+            <option value="admin">Admin / Operator Sekolah</option>
+          </select>
+        </div>
+        <div>
+          <label id="loginIdLabel" class="block text-sm font-medium text-slate-700 mb-1">NISN</label>
+          <input id="loginId" type="text" required placeholder="Contoh: 0114829101"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-600 outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">Kata Sandi</label>
+          <input id="loginPass" type="password" required placeholder="NISN (siswa) / NIP (guru) / sandi admin"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-600 outline-none" />
+        </div>
+        <p id="loginError" class="text-sm text-red-600 hidden"></p>
+        <button type="submit" class="w-full rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2.5 text-sm transition">
+          Masuk ke SIPINTAR 13
+        </button>
+        <div class="text-xs text-slate-500 bg-slate-50 rounded-lg p-3 space-y-1">
+          <div><strong>Catatan akses:</strong></div>
+          <div>• Siswa masuk dengan NISN (sandi awal = NISN).</div>
+          <div>• Guru masuk dengan NIP/NUPTK (sandi awal = NIP/NUPTK).</div>
+          <div>• Admin bawaan lokal: <code>admin</code> / <code>admin13</code> (ubah di kode sebelum produksi).</div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appScreen" class="hidden min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="brand-grad text-white shadow no-print">
+      <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-full bg-amber-400 text-slate-900 font-extrabold flex items-center justify-center shadow">13</div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-lg tracking-wide">SIPINTAR 13</span>
+              <span id="cloudBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-300/40 text-emerald-100">
+                Supabase Siap
+              </span>
+            </div>
+            <p class="text-xs text-sky-100">SMP Negeri 13 Bandar Lampung • Jl. Marga No. 57, Beringin Raya, Kemiling</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button id="btnCloudConfig" type="button" onclick="openCloudModal()"
+            class="hidden px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-medium transition">
+            Pengaturan Cloud
+          </button>
+          <div class="text-right leading-tight">
+            <div id="userNameDisplay" class="text-sm font-semibold"></div>
+            <div id="userMetaDisplay" class="text-[11px] text-sky-200"></div>
+          </div>
+          <button type="button" onclick="logout()"
+            class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-semibold transition">
+            Keluar
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation -->
+    <nav class="bg-white border-b border-slate-200 no-print">
+      <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button data-tab="materi" onclick="switchTab('materi')"
+            class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-blue-900 text-white">
+            Materi Multi-Format
+          </button>
+          <button data-tab="tugas" onclick="switchTab('tugas')"
+            class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            Tugas &amp; Pengumpulan
+          </button>
+          <button id="navGuruKelas" data-tab="guruKelas" onclick="switchTab('guruKelas')"
+            class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            Guru &amp; Mapel Saya
+          </button>
+          <button id="navAdminMaster" data-tab="master" onclick="switchTab('master')"
+            class="nav-btn hidden px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            Data Guru &amp; Siswa (Excel)
+          </button>
+        </div>
+        <button type="button" onclick="window.print()"
+          class="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          Cetak Kop Resmi (A4)
+        </button>
+      </div>
+    </nav>
+
+    <!-- Content -->
+    <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
+      <!-- Role Info Banner -->
+      <div id="roleBanner" class="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs sm:text-sm text-blue-950 flex flex-wrap items-center justify-between gap-2"></div>
+
+      <!-- TAB 1: MATERI -->
+      <section id="tab-materi" class="tab-panel space-y-4">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 print-sheet">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Manajemen Materi Pembelajaran Multi-Format</h2>
+              <p id="materiSubtitle" class="text-xs text-slate-500"></p>
+            </div>
+            <select id="filterMateriKelas" onchange="renderMateri()"
+              class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"></select>
+          </div>
+
+          <form id="materiForm" onsubmit="addMateri(event)" class="grid grid-cols-1 md:grid-cols-5 gap-2.5 mb-5 no-print">
+            <input id="materiJudul" type="text" required placeholder="Judul materi (misal: Sistem Koordinasi)"
+              class="md:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <select id="materiKelas" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+            <select id="materiTipe" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="PDF">PDF</option>
+              <option value="Word">Word</option>
+              <option value="PPT">PPT</option>
+              <option value="Video">Video</option>
+              <option value="Foto">Foto</option>
+            </select>
+            <div class="flex gap-2">
+              <input id="materiUrl" type="text" placeholder="URL / catatan"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <button type="submit" class="px-4 py-2 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold shrink-0">
+                Simpan
+              </button>
+            </div>
+          </form>
+
+          <div id="materiList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: TUGAS -->
+      <section id="tab-tugas" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 print-sheet">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Tugas &amp; Pengumpulan</h2>
+              <p id="tugasSubtitle" class="text-xs text-slate-500"></p>
+            </div>
+            <select id="filterTugasKelas" onchange="renderTugas()"
+              class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"></select>
+          </div>
+
+          <form id="tugasForm" onsubmit="addTugas(event)" class="grid grid-cols-1 md:grid-cols-4 gap-2.5 mb-5 no-print">
+            <input id="tugasJudul" type="text" required placeholder="Judul tugas"
+              class="md:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <select id="tugasKelas" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+            <button type="submit" class="rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold py-2">
+              Terbitkan Tugas
+            </button>
+          </form>
+
+          <div id="tugasList" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: GURU & MAPEL SAYA (SISWA & GURU) -->
+      <section id="tab-guruKelas" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 print-sheet">
+          <h2 id="guruKelasTitle" class="text-lg font-bold text-slate-900">Guru &amp; Mata Pelajaran</h2>
+          <p id="guruKelasDesc" class="text-xs text-slate-500 mb-4"></p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm border-collapse">
+              <thead>
+                <tr class="bg-slate-900 text-white text-left">
+                  <th class="p-2.5">NO</th>
+                  <th class="p-2.5">NAMA GURU</th>
+                  <th class="p-2.5">NIP / NUPTK</th>
+                  <th class="p-2.5">MATA PELAJARAN</th>
+                  <th class="p-2.5">MENGAJAR KELAS</th>
+                </tr>
+              </thead>
+              <tbody id="guruKelasBody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: ADMIN ONLY - MASTER DATA EXCEL -->
+      <section id="tab-master" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Data Guru &amp; Impor Excel Guru / Siswa (Khusus Admin)</h2>
+              <p class="text-xs text-slate-500">Format 5 kolom resmi: NO, NAMA GURU, NIP / NUPTK, MATA PELAJARAN, MENGAJAR KELAS.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="downloadGuruTemplate()" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">
+                Unduh Template Guru (.xlsx)
+              </button>
+              <button type="button" onclick="downloadSiswaTemplate()" class="px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold">
+                Unduh Template Siswa (.xlsx)
+              </button>
+              <label class="px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer">
+                Impor Excel Guru (.xlsx/.csv)
+                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importGuruExcel(event)" />
+              </label>
+              <label class="px-3 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold cursor-pointer">
+                Impor Excel Siswa (.xlsx/.csv)
+                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importSiswaExcel(event)" />
+              </label>
+              <button type="button" onclick="resetGuruDefault()" class="px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold">
+                Reset Guru Bawaan
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="lg:col-span-2 overflow-x-auto">
+              <h3 id="adminGuruCount" class="text-sm font-bold text-slate-800 mb-2">Daftar Guru Resmi</h3>
+              <table class="w-full text-xs border-collapse">
+                <thead>
+                  <tr class="bg-slate-900 text-white text-left">
+                    <th class="p-2">NO</th>
+                    <th class="p-2">NAMA GURU</th>
+                    <th class="p-2">NIP / NUPTK</th>
+                    <th class="p-2">MATA PELAJARAN</th>
+                    <th class="p-2">MENGAJAR KELAS</th>
+                  </tr>
+                </thead>
+                <tbody id="adminGuruBody" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+
+            <div class="overflow-x-auto">
+              <h3 id="adminSiswaCount" class="text-sm font-bold text-slate-800 mb-2">Daftar Siswa Terdaftar</h3>
+              <table class="w-full text-xs border-collapse">
+                <thead>
+                  <tr class="bg-slate-900 text-white text-left">
+                    <th class="p-2">NISN</th>
+                    <th class="p-2">Nama Siswa</th>
+                    <th class="p-2">Kelas</th>
+                  </tr>
+                </thead>
+                <tbody id="adminSiswaBody" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 text-slate-300 text-xs py-3 px-4 no-print">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <span>SMP NEGERI 13 BANDAR LAMPUNG • Jl. Marga No. 57, Kel. Beringin Raya, Kec. Kemiling</span>
+        <span>Powered by Netlify &amp; Supabase</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- CLOUD MODAL (ADMIN ONLY) -->
+  <div id="cloudModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-xl">
+      <h3 class="font-bold text-base text-slate-900">Pengaturan Cloud Supabase (Khusus Admin)</h3>
+      <input id="sbUrlInput" type="text" placeholder="https://xxxx.supabase.co" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      <input id="sbKeyInput" type="text" placeholder="Supabase Anon / Publishable Key" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeCloudModal()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-sm">Batal</button>
+        <button type="button" onclick="saveCloudConfig()" class="px-4 py-1.5 rounded-lg bg-blue-800 text-white text-sm font-semibold">Simpan &amp; Hubungkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ALL_CLASSES = [
+      ...'1,2,3,4,5,6,7,8,9'.split(',').map(n => `7.${n}`),
+      ...'1,2,3,4,5,6,7,8,9,10,11'.split(',').map(n => `8.${n}`),
+      ...'1,2,3,4,5,6,7,8,9,10'.split(',').map(n => `9.${n}`)
+    ];
+
+    const DEFAULT_GURU = [
+      { no: '1', nama: 'SENTOT HARDIONO, S.Pd', nip: '197012152000121001', mapel: 'IPA', kelasRaw: '9.1, 9.2, 9.3' },
+      { no: '5', nama: 'RESI BISMA SARI, S.Pd', nip: '199407242019032004', mapel: 'BAHASA INDONESIA', kelasRaw: '7.1, 7.2, 7.3, 7.4' },
+      { no: '6', nama: 'FITRI, S.Pd', nip: '198211072023212014', mapel: 'BAHASA INDONESIA', kelasRaw: '8.1, 8.2, 8.3, 8.4' },
+      { no: '7', nama: 'NINDIY ISMA ANGGRAINI, S.Pd', nip: '3560769670230393', mapel: 'BAHASA INDONESIA', kelasRaw: '8.9, 9.9, 9.10' },
+      { no: '7', nama: 'NINDIY ISMA ANGGRAINI, S.Pd', nip: '3560769670230393', mapel: 'BAHASA LAMPUNG', kelasRaw: '7.5, 7.6, 7.7, 7.8, 7.9' },
+      { no: '8', nama: 'BELLA ARISTAWATI, S.Pd', nip: '7435776677230132', mapel: 'BAHASA INDONESIA', kelasRaw: '7.9, 8.10, 8.11' }
+    ];
+
+    const DEFAULT_SISWA = [
+      { nisn: '0114829101', nama: 'Alya Putri Rahmawati', kelas: '9.1', password: '' }
+    ];
+
+    const STORAGE_KEYS = {
+      session: 'sipintar13_session_v1',
+      guru: 'sipintar13_guru_v1',
+      siswa: 'sipintar13_siswa_v1',
+      materi: 'sipintar13_materi_v1',
+      tugas: 'sipintar13_tugas_v1',
+      cloud: 'sipintar13_cloud_v1'
+    };
+
+    const DEFAULT_CLOUD = {
+      url: 'https://edxvxcgogqcvgzpzovpn.supabase.co',
+      key: ''
+    };
+
+    let sbClient = null;
+    let currentUser = null;
+    let activeTab = 'materi';
+
+    function normClass(val) {
+      return String(val || '').trim().replace(/\s+/g, '');
+    }
+
+    function parseClasses(kelasRaw) {
+      if (!kelasRaw) return [];
+      const parts = String(kelasRaw).split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+      const set = new Set();
+      for (const p of parts) {
+        const rangeMatch = p.match(/^(\d+)\.(\d+)\s*[-–]\s*(\d+)\.(\d+)$/);
+        if (rangeMatch && rangeMatch[1] === rangeMatch[3]) {
+          const grade = rangeMatch[1];
+          const start = parseInt(rangeMatch[2], 10);
+          const end = parseInt(rangeMatch[4], 10);
+          for (let i = start; i <= end; i++) set.add(`${grade}.${i}`);
+        } else {
+          set.add(normClass(p));
+        }
+      }
+      return Array.from(set);
+    }
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function saveJSON(key, val) {
+      localStorage.setItem(key, JSON.stringify(val));
+    }
+
+    function getGuruList() {
+      const list = loadJSON(STORAGE_KEYS.guru, null);
+      if (!Array.isArray(list) || !list.length) {
+        saveJSON(STORAGE_KEYS.guru, DEFAULT_GURU);
+        return DEFAULT_GURU;
+      }
+      return list;
+    }
+
+    function getSiswaList() {
+      const list = loadJSON(STORAGE_KEYS.siswa, null);
+      if (!Array.isArray(list) || !list.length) {
+        saveJSON(STORAGE_KEYS.siswa, DEFAULT_SISWA);
+        return DEFAULT_SISWA;
+      }
+      return list;
+    }
+
+    function getMateriList() {
+      return loadJSON(STORAGE_KEYS.materi, [
+        { id: 'm1', judul: 'Sistem Koordinasi & Homeostasis Manusia', kelas: '9.1', tipe: 'PDF', url: 'LKPD IPA Kelas 9 Semester 1', author: 'SMPN 13 BDL' }
+      ]);
+    }
+
+    function getTugasList() {
+      return loadJSON(STORAGE_KEYS.tugas, [
+        { id: 't1', judul: 'Resume Rangka & Sistem Gerak', kelas: '9.1', submissions: [] }
+      ]);
+    }
+
+    function initSupabase() {
+      const cfg = { ...DEFAULT_CLOUD, ...loadJSON(STORAGE_KEYS.cloud, {}) };
+      const badge = document.getElementById('cloudBadge');
+      if (cfg.url && cfg.key && window.supabase) {
+        sbClient = window.supabase.createClient(cfg.url, cfg.key);
+        badge.textContent = 'Supabase Aktif';
+      } else {
+        sbClient = null;
+        badge.textContent = cfg.url ? 'Supabase Siap (Lokal)' : 'Mode Lokal';
+      }
+    }
+
+    function isAdmin() { return currentUser?.role === 'admin'; }
+    function isGuru() { return currentUser?.role === 'guru'; }
+    function isSiswa() { return currentUser?.role === 'siswa'; }
+
+    function getAllowedClasses() {
+      if (isAdmin()) return ALL_CLASSES;
+      if (isSiswa()) return [normClass(currentUser.kelas)];
+      if (isGuru()) {
+        const rows = getGuruList().filter(g => String(g.nip || '').trim() === String(currentUser.id || '').trim());
+        const set = new Set();
+        rows.forEach(r => parseClasses(r.kelasRaw).forEach(c => set.add(c)));
+        return Array.from(set);
+      }
+      return [];
+    }
+
+    function getFilteredGuru() {
+      const all = getGuruList();
+      if (isAdmin()) return all;
+      const allowed = new Set(getAllowedClasses());
+      return all.filter(g => parseClasses(g.kelasRaw).some(c => allowed.has(c)));
+    }
+
+    // Login UI
+    document.getElementById('loginRole').addEventListener('change', (e) => {
+      const role = e.target.value;
+      const label = document.getElementById('loginIdLabel');
+      const input = document.getElementById('loginId');
+      if (role === 'siswa') { label.textContent = 'NISN'; input.placeholder = 'Contoh: 0114829101'; }
+      else if (role === 'guru') { label.textContent = 'NIP / NUPTK'; input.placeholder = 'Contoh: 197012152000121001'; }
+      else { label.textContent = 'Username Admin'; input.placeholder = 'admin'; }
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const role = document.getElementById('loginRole').value;
+      const id = document.getElementById('loginId').value.trim();
+      const pass = document.getElementById('loginPass').value.trim();
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+
+      if (role === 'admin') {
+        if (id === 'admin' && pass === 'admin13') {
+          currentUser = { role: 'admin', id: 'admin', name: 'Operator Sekolah', meta: 'Admin • Akses Penuh' };
+        } else {
+          return showLoginError('Username atau kata sandi admin tidak valid.');
+        }
+      } else if (role === 'siswa') {
+        const siswa = getSiswaList().find(s => String(s.nisn).trim() === id);
+        const expectedPass = siswa?.password ? siswa.password : siswa?.nisn;
+        if (!siswa || pass !== String(expectedPass)) {
+          return showLoginError('NISN atau kata sandi siswa tidak ditemukan.');
+        }
+        currentUser = {
+          role: 'siswa',
+          id: siswa.nisn,
+          name: siswa.nama,
+          kelas: normClass(siswa.kelas),
+          meta: `Siswa Kelas ${normClass(siswa.kelas)} • NISN: ${siswa.nisn}`
+        };
+      } else {
+        const guruRows = getGuruList().filter(g => String(g.nip).trim() === id);
+        if (!guruRows.length || pass !== id) {
+          return showLoginError('NIP / NUPTK atau kata sandi guru tidak valid.');
+        }
+        const mapelList = [...new Set(guruRows.map(r => r.mapel).filter(Boolean))].join(', ');
+        currentUser = {
+          role: 'guru',
+          id,
+          name: guruRows[0].nama,
+          meta: `Guru • NIP: ${id} • ${mapelList || 'Mapel'}`
+        };
+      }
+
+      saveJSON(STORAGE_KEYS.session, currentUser);
+      bootApp();
+    });
+
+    function showLoginError(msg) {
+      const errEl = document.getElementById('loginError');
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    }
+
+    function logout() {
+      currentUser = null;
+      localStorage.removeItem(STORAGE_KEYS.session);
+      document.getElementById('appScreen').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+    }
+
+    function bootApp() {
+      initSupabase();
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('appScreen').classList.remove('hidden');
+
+      document.getElementById('userNameDisplay').textContent = currentUser.name;
+      document.getElementById('userMetaDisplay').textContent = currentUser.meta;
+
+      // Role guards
+      document.getElementById('btnCloudConfig').classList.toggle('hidden', !isAdmin());
+      document.getElementById('navAdminMaster').classList.toggle('hidden', !isAdmin());
+      document.getElementById('navGuruKelas').classList.toggle('hidden', isAdmin());
+
+      const banner = document.getElementById('roleBanner');
+      if (isAdmin()) {
+        banner.innerHTML = '<span><strong>Mode Admin:</strong> Kelola master guru/siswa (Excel), seluruh materi/tugas, dan pengaturan cloud.</span>';
+      } else if (isSiswa()) {
+        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Hanya menampilkan materi, tugas, serta guru &amp; mapel khusus Kelas ${currentUser.kelas}.</span>`;
+      } else {
+        const kls = getAllowedClasses().join(', ') || '-';
+        banner.innerHTML = `<span><strong>Mode Guru:</strong> Hanya menampilkan rombel yang Anda ampu (<strong>${kls}</strong>).</span>`;
+      }
+
+      populateClassSelects();
+      switchTab(activeTab === 'master' && !isAdmin() ? 'materi' : activeTab);
+      renderAll();
+    }
+
+    function populateClassSelects() {
+      const allowed = getAllowedClasses();
+      const filterMateri = document.getElementById('filterMateriKelas');
+      const filterTugas = document.getElementById('filterTugasKelas');
+      const formMateriKelas = document.getElementById('materiKelas');
+      const formTugasKelas = document.getElementById('tugasKelas');
+
+      const filterOpts = isAdmin()
+        ? ['<option value="ALL">Semua Rombel (30 Kelas)</option>', ...allowed.map(c => `<option value="${c}">Kelas ${c}</option>`)]
+        : allowed.map(c => `<option value="${c}">Kelas ${c}</option>`);
+
+      filterMateri.innerHTML = filterOpts.join('');
+      filterTugas.innerHTML = filterOpts.join('');
+      formMateriKelas.innerHTML = allowed.map(c => `<option value="${c}">Kelas ${c}</option>`).join('');
+      formTugasKelas.innerHTML = allowed.map(c => `<option value="${c}">Kelas ${c}</option>`).join('');
+
+      const canCreate = isAdmin() || isGuru();
+      document.getElementById('materiForm').classList.toggle('hidden', !canCreate);
+      document.getElementById('tugasForm').classList.toggle('hidden', !canCreate);
+    }
+
+    function switchTab(tab) {
+      if (tab === 'master' && !isAdmin()) return;
+      activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-blue-900 text-white'
+          : 'nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200';
+      });
+    }
+
+    function renderAll() {
+      renderMateri();
+      renderTugas();
+      renderGuruKelas();
+      if (isAdmin()) renderAdminMaster();
+    }
+
+    function renderMateri() {
+      const allowed = new Set(getAllowedClasses());
+      const filterVal = document.getElementById('filterMateriKelas').value || (isSiswa() ? currentUser.kelas : 'ALL');
+      const items = getMateriList().filter(m => {
+        const k = normClass(m.kelas);
+        if (!allowed.has(k)) return false;
+        return filterVal === 'ALL' || k === filterVal;
+      });
+
+      document.getElementById('materiSubtitle').textContent = isSiswa()
+        ? `Materi khusus Kelas ${currentUser.kelas}`
+        : 'Unggah atau tautkan materi sesuai rombel SMPN 13 Bandar Lampung.';
+
+      const container = document.getElementById('materiList');
+      if (!items.length) {
+        container.innerHTML = '<div class="text-sm text-slate-500 col-span-full">Belum ada materi untuk kelas ini.</div>';
+        return;
+      }
+      container.innerHTML = items.map(m => `
+        <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/60">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-900 text-white">Kelas ${m.kelas}</span>
+            <span class="text-xs font-semibold text-blue-700">${m.tipe}</span>
+          </div>
+          <div class="font-bold text-slate-900 text-sm">${escapeHtml(m.judul)}</div>
+          <div class="text-xs text-slate-600 mt-1">${escapeHtml(m.url || '-')}</div>
+          <div class="text-[11px] text-slate-400 mt-2">Oleh: ${escapeHtml(m.author || '-')}</div>
+        </div>
+      `).join('');
+    }
+
+    function addMateri(e) {
+      e.preventDefault();
+      if (!isAdmin() && !isGuru()) return;
+      const kelas = normClass(document.getElementById('materiKelas').value);
+      if (!getAllowedClasses().includes(kelas)) return alert('Anda tidak berhak menambah materi untuk kelas ini.');
+      const list = getMateriList();
+      list.unshift({
+        id: 'm_' + Date.now(),
+        judul: document.getElementById('materiJudul').value.trim(),
+        kelas,
+        tipe: document.getElementById('materiTipe').value,
+        url: document.getElementById('materiUrl').value.trim(),
+        author: currentUser.name
+      });
+      saveJSON(STORAGE_KEYS.materi, list);
+      e.target.reset();
+      populateClassSelects();
+      renderMateri();
+    }
+
+    function renderTugas() {
+      const allowed = new Set(getAllowedClasses());
+      const filterVal = document.getElementById('filterTugasKelas').value || (isSiswa() ? currentUser.kelas : 'ALL');
+      const items = getTugasList().filter(t => {
+        const k = normClass(t.kelas);
+        if (!allowed.has(k)) return false;
+        return filterVal === 'ALL' || k === filterVal;
+      });
+
+      document.getElementById('tugasSubtitle').textContent = isSiswa()
+        ? `Tugas & pengumpulan Kelas ${currentUser.kelas}`
+        : 'Kelola tugas dan pantau pengumpulan siswa.';
+
+      const container = document.getElementById('tugasList');
+      if (!items.length) {
+        container.innerHTML = '<div class="text-sm text-slate-500">Belum ada tugas untuk kelas ini.</div>';
+        return;
+      }
+
+      container.innerHTML = items.map(t => {
+        const mySub = (t.submissions || []).find(s => s.nisn === currentUser.id);
+        return `
+          <div class="border border-slate-200 rounded-xl p-4 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-white mr-2">Kelas ${t.kelas}</span>
+                <span class="font-bold text-sm text-slate-900">${escapeHtml(t.judul)}</span>
+              </div>
+              <span class="text-xs text-slate-500">${(t.submissions || []).length} pengumpulan</span>
+            </div>
+            ${isSiswa() ? `
+              <div class="flex flex-wrap gap-2 pt-1">
+                <input id="sub_${t.id}" type="text" value="${escapeHtml(mySub?.link || '')}" placeholder="Tautan/catatan jawaban tugas"
+                  class="flex-1 min-w-[220px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs" />
+                <button type="button" onclick="submitTugas('${t.id}')"
+                  class="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">
+                  ${mySub ? 'Perbarui Jawaban' : 'Kumpulkan'}
+                </button>
+              </div>
+            ` : `
+              <div class="text-xs text-slate-600">
+                ${(t.submissions || []).length
+                  ? (t.submissions || []).map(s => `• <strong>${escapeHtml(s.nama)}</strong> (${s.nisn}): ${escapeHtml(s.link)}`).join('<br>')
+                  : 'Belum ada siswa yang mengumpulkan.'}
+              </div>
+            `}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addTugas(e) {
+      e.preventDefault();
+      if (!isAdmin() && !isGuru()) return;
+      const kelas = normClass(document.getElementById('tugasKelas').value);
+      if (!getAllowedClasses().includes(kelas)) return;
+      const list = getTugasList();
+      list.unshift({
+        id: 't_' + Date.now(),
+        judul: document.getElementById('tugasJudul').value.trim(),
+        kelas,
+        submissions: []
+      });
+      saveJSON(STORAGE_KEYS.tugas, list);
+      e.target.reset();
+      populateClassSelects();
+      renderTugas();
+    }
+
+    function submitTugas(tugasId) {
+      if (!isSiswa()) return;
+      const input = document.getElementById(`sub_${tugasId}`);
+      const link = (input?.value || '').trim();
+      if (!link) return alert('Masukkan tautan atau catatan tugas terlebih dahulu.');
+      const list = getTugasList();
+      const target = list.find(t => t.id === tugasId);
+      if (!target || normClass(target.kelas) !== currentUser.kelas) return;
+      target.submissions = target.submissions || [];
+      const existing = target.submissions.find(s => s.nisn === currentUser.id);
+      if (existing) existing.link = link;
+      else target.submissions.push({ nisn: currentUser.id, nama: currentUser.name, link });
+      saveJSON(STORAGE_KEYS.tugas, list);
+      renderTugas();
+      alert('Jawaban tugas tersimpan.');
+    }
+
+    function renderGuruKelas() {
+      const rows = getFilteredGuru();
+      document.getElementById('guruKelasTitle').textContent = isSiswa()
+        ? `Guru & Mata Pelajaran Kelas ${currentUser.kelas}`
+        : 'Rombel & Mata Pelajaran yang Saya Ampu';
+      document.getElementById('guruKelasDesc').textContent = isSiswa()
+        ? 'Daftar guru yang mengajar pada kelas Anda sesuai data resmi sekolah.'
+        : 'Daftar baris pengampu yang terhubung dengan NIP/NUPTK Anda.';
+
+      const body = document.getElementById('guruKelasBody');
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-500">Belum ada data guru yang cocok.</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map(g => `
+        <tr>
+          <td class="p-2.5">${escapeHtml(g.no)}</td>
+          <td class="p-2.5 font-semibold">${escapeHtml(g.nama)}</td>
+          <td class="p-2.5">${escapeHtml(g.nip)}</td>
+          <td class="p-2.5">${escapeHtml(g.mapel)}</td>
+          <td class="p-2.5">${escapeHtml(g.kelasRaw)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderAdminMaster() {
+      if (!isAdmin()) return;
+      const guru = getGuruList();
+      const siswa = getSiswaList();
+      document.getElementById('adminGuruCount').textContent = `Daftar Guru Resmi (${guru.length} Baris)`;
+      document.getElementById('adminSiswaCount').textContent = `Daftar Siswa Terdaftar (${siswa.length} Siswa)`;
+
+      document.getElementById('adminGuruBody').innerHTML = guru.map(g => `
+        <tr>
+          <td class="p-2">${escapeHtml(g.no)}</td>
+          <td class="p-2 font-medium">${escapeHtml(g.nama)}</td>
+          <td class="p-2">${escapeHtml(g.nip)}</td>
+          <td class="p-2">${escapeHtml(g.mapel)}</td>
+          <td class="p-2">${escapeHtml(g.kelasRaw)}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('adminSiswaBody').innerHTML = siswa.map(s => `
+        <tr>
+          <td class="p-2">${escapeHtml(s.nisn)}</td>
+          <td class="p-2 font-medium">${escapeHtml(s.nama)}</td>
+          <td class="p-2">${escapeHtml(s.kelas)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function downloadGuruTemplate() {
+      if (!isAdmin()) return;
+      const ws = XLSX.utils.aoa_to_sheet([
+        ['NO', 'NAMA GURU', 'NIP / NUPTK', 'MATA PELAJARAN', 'MENGAJAR KELAS'],
+        ['1', 'SENTOT HARDIONO, S.Pd', '197012152000121001', 'IPA', '9.1, 9.2, 9.3'],
+        ['7', 'NINDIY ISMA ANGGRAINI, S.Pd', '3560769670230393', 'BAHASA INDONESIA', '8.9, 9.9, 9.10'],
+        ['', '', '', 'BAHASA LAMPUNG', '7.5, 7.6, 7.7, 7.8, 7.9']
+      ]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Guru');
+      XLSX.writeFile(wb, 'template_guru_smpn13.xlsx');
+    }
+
+    function downloadSiswaTemplate() {
+      if (!isAdmin()) return;
+      const ws = XLSX.utils.aoa_to_sheet([
+        ['NISN', 'NAMA SISWA', 'KELAS', 'PASSWORD'],
+        ['0114829101', 'Alya Putri Rahmawati', '9.1', '']
+      ]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Siswa');
+      XLSX.writeFile(wb, 'template_siswa_smpn13.xlsx');
+    }
+
+    function importGuruExcel(e) {
+      if (!isAdmin()) return alert('Hanya Admin yang dapat mengimpor data guru.');
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const wb = XLSX.read(evt.target.result, { type: 'array' });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+        const parsed = [];
+        let last = { no: '', nama: '', nip: '' };
+
+        for (let i = 1; i < rows.length; i++) {
+          const [no, nama, nip, mapel, kelas] = rows[i].map(v => String(v || '').trim());
+          if (!nama && !nip && !mapel && !kelas) continue;
+          if (nama || nip) last = { no: no || last.no, nama: nama || last.nama, nip: nip || last.nip };
+          parsed.push({
+            no: no || last.no,
+            nama: nama || last.nama,
+            nip: nip || last.nip,
+            mapel,
+            kelasRaw: kelas
+          });
+        }
+        if (!parsed.length) return alert('Tidak ada baris data guru yang valid.');
+        if (!confirm(`Ganti data guru saat ini dengan ${parsed.length} baris hasil impor?`)) return;
+        saveJSON(STORAGE_KEYS.guru, parsed);
+        renderAll();
+        alert('Impor data guru berhasil.');
+      };
+      reader.readAsArrayBuffer(file);
+      e.target.value = '';
+    }
+
+    function importSiswaExcel(e) {
+      if (!isAdmin()) return alert('Hanya Admin yang dapat mengimpor data siswa.');
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const wb = XLSX.read(evt.target.result, { type: 'array' });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+        const parsed = [];
+        for (let i = 1; i < rows.length; i++) {
+          const [nisn, nama, kelas, password] = rows[i].map(v => String(v || '').trim());
+          if (!nisn || !nama) continue;
+          parsed.push({ nisn, nama, kelas: normClass(kelas || '7.1'), password });
+        }
+        if (!parsed.length) return alert('Tidak ada data siswa yang valid.');
+        saveJSON(STORAGE_KEYS.siswa, parsed);
+        renderAdminMaster();
+        alert(`Berhasil mengimpor ${parsed.length} siswa.`);
+      };
+      reader.readAsArrayBuffer(file);
+      e.target.value = '';
+    }
+
+    function resetGuruDefault() {
+      if (!isAdmin()) return;
+      if (!confirm('Kembalikan data guru ke bawaan?')) return;
+      saveJSON(STORAGE_KEYS.guru, DEFAULT_GURU);
+      renderAll();
+    }
+
+    function openCloudModal() {
+      if (!isAdmin()) return;
+      const cfg = { ...DEFAULT_CLOUD, ...loadJSON(STORAGE_KEYS.cloud, {}) };
+      document.getElementById('sbUrlInput').value = cfg.url || '';
+      document.getElementById('sbKeyInput').value = cfg.key || '';
+      document.getElementById('cloudModal').classList.remove('hidden');
+    }
+
+    function closeCloudModal() {
+      document.getElementById('cloudModal').classList.add('hidden');
+    }
+
+    function saveCloudConfig() {
+      if (!isAdmin()) return;
+      saveJSON(STORAGE_KEYS.cloud, {
+        url: document.getElementById('sbUrlInput').value.trim(),
+        key: document.getElementById('sbKeyInput').value.trim()
+      });
+      closeCloudModal();
+      initSupabase();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // Boot session
+    const savedSession = loadJSON(STORAGE_KEYS.session, null);
+    if (savedSession?.role) {
+      currentUser = savedSession;
+      bootApp();
+    }
+  </script>
+</body>
+</html>
