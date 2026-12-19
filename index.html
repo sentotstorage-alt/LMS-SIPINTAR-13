@@ -311,13 +311,13 @@
       </div>
       <input type="hidden" id="pId" />
 
-      <!-- PILIHAN KELAS: SATU PER SATU ATAU SELURUHNYA -->
+      <!-- PILIHAN KELAS: 1 PERTEMUAN UNTUK 1 ATAU BANYAK KELAS -->
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <label id="pKelasLabel" class="text-xs font-bold text-slate-800">
-            Target Kelas (Pilih satu per satu atau centang seluruh rombel Anda)
+          <label class="text-xs font-bold text-slate-800">
+            Kelas yang Bisa Melihat (1 pertemuan = 1 kartu bersama)
           </label>
-          <div id="pKelasQuickBtns" class="flex items-center gap-2">
+          <div class="flex items-center gap-2">
             <button type="button" onclick="toggleAllTargetClasses(true)"
               class="px-2.5 py-1 rounded bg-blue-900 hover:bg-blue-950 text-white text-[11px] font-semibold">
               Pilih Semua Rombel
@@ -329,8 +329,8 @@
           </div>
         </div>
         <div id="pKelasChecklist" class="flex flex-wrap gap-2 max-h-28 overflow-y-auto pt-1"></div>
-        <p id="pKelasHint" class="text-[11px] text-slate-500">
-          Centang 1 kelas untuk satu per satu, atau centang beberapa/semua kelas agar materi langsung dibuat ke setiap kelas terpilih.
+        <p class="text-[11px] text-slate-500">
+          Centang 1 kelas jika khusus kelas tersebut, atau centang 9.1, 9.2, 9.3 sekaligus agar edit materi/video cukup sekali.
         </p>
       </div>
 
@@ -409,7 +409,6 @@
 
     const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
-    // Isi DEFAULT_CLOUD.key dengan Anon/Publishable Key Supabase agar HP baru langsung terhubung
     const DEFAULT_CLOUD = {
       url: 'https://edxvxcgogqcvgzpzovpn.supabase.co',
       key: ''
@@ -431,7 +430,8 @@
     const DEFAULT_PERTEMUAN = [
       {
         id: 'p_1',
-        kelas: '9.1',
+        kelasList: ['9.1', '9.2', '9.3'],
+        hiddenClasses: [],
         mapel: 'IPA',
         judul: 'Pertemuan 1 - Sistem Koordinasi & Homeostasis Manusia',
         tanggal: '2026-12-19',
@@ -449,10 +449,10 @@
     ];
 
     const STORAGE_KEYS = {
-      session: 'sipintar13_session_v4',
+      session: 'sipintar13_session_v5',
       guru: 'sipintar13_guru_v4',
       siswa: 'sipintar13_siswa_v4',
-      pertemuan: 'sipintar13_pertemuan_v4',
+      pertemuan: 'sipintar13_pertemuan_v5',
       tugas: 'sipintar13_tugas_v4',
       cloud: 'sipintar13_cloud_v4'
     };
@@ -479,6 +479,52 @@
         }
       }
       return Array.from(set);
+    }
+
+    function normalizeMeeting(m) {
+      const fromField = Array.isArray(m.kelasList)
+        ? m.kelasList
+        : parseClasses(m.kelas);
+      const kelasList = [...new Set(fromField.map(normClass).filter(Boolean))];
+      const hiddenClasses = [...new Set((Array.isArray(m.hiddenClasses) ? m.hiddenClasses : []).map(normClass).filter(Boolean))];
+      return {
+        ...m,
+        kelasList,
+        hiddenClasses,
+        kelas: kelasList.join(', ')
+      };
+    }
+
+    function mergeMeetingsByContent(rawList) {
+      const map = new Map();
+      for (const item of rawList) {
+        const m = normalizeMeeting(item);
+        const key = `${(m.judul || '').trim().toLowerCase()}|${(m.mapel || '').trim().toLowerCase()}|${m.tanggal || ''}|${m.guruNip || ''}`;
+        if (!map.has(key)) {
+          map.set(key, { ...m });
+        } else {
+          const existing = map.get(key);
+          const mergedClasses = [...new Set([...existing.kelasList, ...m.kelasList])];
+          const mergedHidden = [...new Set([...existing.hiddenClasses, ...m.hiddenClasses])];
+          if (!m.visible) {
+            m.kelasList.forEach(c => { if (!mergedHidden.includes(c)) mergedHidden.push(c); });
+          }
+          existing.kelasList = mergedClasses;
+          existing.hiddenClasses = mergedHidden;
+          existing.kelas = mergedClasses.join(', ');
+          if ((!existing.resources || !existing.resources.length) && m.resources?.length) {
+            existing.resources = m.resources;
+          }
+          if (!existing.komentar && m.komentar) existing.komentar = m.komentar;
+        }
+      }
+      return Array.from(map.values());
+    }
+
+    function isMeetingVisibleForClass(m, kelas) {
+      const k = normClass(kelas);
+      if (!m.visible) return false;
+      return !(m.hiddenClasses || []).includes(k);
     }
 
     function loadJSON(key, fallback) {
@@ -525,9 +571,11 @@
         if (mRes.error) throw mRes.error;
 
         if (Array.isArray(mRes.data)) {
-          const mappedMeetings = mRes.data.map(row => ({
+          const mapped = mRes.data.map(row => normalizeMeeting({
             id: row.id,
-            kelas: normClass(row.kelas),
+            kelas: row.kelas,
+            kelasList: parseClasses(row.kelas),
+            hiddenClasses: row.visible ? [] : parseClasses(row.kelas),
             mapel: row.mapel,
             judul: row.judul,
             tanggal: row.tanggal,
@@ -538,33 +586,23 @@
             komentar: row.komentar || '',
             resources: Array.isArray(row.resources_json) ? row.resources_json : []
           }));
-          saveJSON(STORAGE_KEYS.pertemuan, mappedMeetings);
+          saveJSON(STORAGE_KEYS.pertemuan, mergeMeetingsByContent(mapped));
         }
 
         if (!tRes.error && Array.isArray(tRes.data) && tRes.data.length) {
           saveJSON(STORAGE_KEYS.guru, tRes.data.map(r => ({
-            no: r.no || '',
-            nama: r.nama,
-            nip: r.nip,
-            mapel: r.mapel || '',
-            kelasRaw: r.kelas_raw || ''
+            no: r.no || '', nama: r.nama, nip: r.nip, mapel: r.mapel || '', kelasRaw: r.kelas_raw || ''
           })));
         }
 
         if (!sRes.error && Array.isArray(sRes.data) && sRes.data.length) {
           saveJSON(STORAGE_KEYS.siswa, sRes.data.map(r => ({
-            nisn: r.nisn,
-            nama: r.nama,
-            kelas: normClass(r.kelas),
-            password: r.password || ''
+            nisn: r.nisn, nama: r.nama, kelas: normClass(r.kelas), password: r.password || ''
           })));
         }
 
         badge.textContent = 'Supabase Aktif ✓';
-        if (currentUser) {
-          populateSelects();
-          renderAll();
-        }
+        if (currentUser) { populateSelects(); renderAll(); }
         if (showAlert) alert('Sinkronisasi data dari Supabase berhasil!');
       } catch (err) {
         console.error('Sync error:', err);
@@ -573,23 +611,24 @@
       }
     }
 
-    async function upsertMeetingsToCloud(items) {
-      if (!sbClient || !items.length) return;
-      const rows = items.map(m => ({
-        id: m.id,
-        kelas: normClass(m.kelas),
-        mapel: m.mapel,
-        judul: m.judul,
-        tanggal: m.tanggal,
-        hari: m.hari,
-        visible: Boolean(m.visible),
-        guru_nip: m.guruNip || '',
-        guru_nama: m.guruNama || '',
-        komentar: m.komentar || '',
-        resources_json: m.resources || [],
+    async function upsertMeetingToCloud(m) {
+      if (!sbClient) return;
+      const norm = normalizeMeeting(m);
+      const anyVisible = norm.kelasList.some(c => isMeetingVisibleForClass(norm, c));
+      const { error } = await sbClient.from('lms_meetings').upsert({
+        id: norm.id,
+        kelas: norm.kelasList.join(', '),
+        mapel: norm.mapel,
+        judul: norm.judul,
+        tanggal: norm.tanggal,
+        hari: norm.hari,
+        visible: anyVisible,
+        guru_nip: norm.guruNip || '',
+        guru_nama: norm.guruNama || '',
+        komentar: norm.komentar || '',
+        resources_json: norm.resources || [],
         updated_at: new Date().toISOString()
-      }));
-      const { error } = await sbClient.from('lms_meetings').upsert(rows);
+      });
       if (error) {
         console.error(error);
         alert('Tersimpan di perangkat ini, tetapi gagal kirim ke Supabase: ' + error.message);
@@ -607,12 +646,7 @@
       if (!sbClient) return;
       await sbClient.from('lms_teachers_official').delete().neq('id', '');
       const payload = list.map((g, idx) => ({
-        id: `${g.nip}_${idx + 1}`,
-        no: g.no || '',
-        nama: g.nama,
-        nip: g.nip,
-        mapel: g.mapel || '',
-        kelas_raw: g.kelasRaw || ''
+        id: `${g.nip}_${idx + 1}`, no: g.no || '', nama: g.nama, nip: g.nip, mapel: g.mapel || '', kelas_raw: g.kelasRaw || ''
       }));
       if (payload.length) await sbClient.from('lms_teachers_official').upsert(payload);
     }
@@ -620,10 +654,7 @@
     async function syncMasterSiswaToCloud(list) {
       if (!sbClient) return;
       const payload = list.map(s => ({
-        nisn: s.nisn,
-        nama: s.nama,
-        kelas: normClass(s.kelas),
-        password: s.password || ''
+        nisn: s.nisn, nama: s.nama, kelas: normClass(s.kelas), password: s.password || ''
       }));
       if (payload.length) await sbClient.from('lms_students_official').upsert(payload);
     }
@@ -639,9 +670,18 @@
       return list;
     }
     function getPertemuanList() {
-      const list = loadJSON(STORAGE_KEYS.pertemuan, null);
-      if (!Array.isArray(list)) { saveJSON(STORAGE_KEYS.pertemuan, DEFAULT_PERTEMUAN); return DEFAULT_PERTEMUAN; }
-      return list;
+      let list = loadJSON(STORAGE_KEYS.pertemuan, null);
+      if (!Array.isArray(list)) {
+        const legacy = loadJSON('sipintar13_pertemuan_v4', null);
+        if (Array.isArray(legacy) && legacy.length) {
+          list = mergeMeetingsByContent(legacy);
+          saveJSON(STORAGE_KEYS.pertemuan, list);
+          return list;
+        }
+        saveJSON(STORAGE_KEYS.pertemuan, DEFAULT_PERTEMUAN);
+        return DEFAULT_PERTEMUAN;
+      }
+      return list.map(normalizeMeeting);
     }
     function getTugasList() {
       return loadJSON(STORAGE_KEYS.tugas, [
@@ -710,20 +750,15 @@
     function openYouTubeModal(videoId, title, originalUrl) {
       const modal = document.getElementById('ytModal');
       const frame = document.getElementById('ytModalFrame');
-      const titleEl = document.getElementById('ytModalTitle');
-      const openBtn = document.getElementById('ytOpenTabBtn');
-
-      titleEl.textContent = title || 'Video Pembelajaran';
-      openBtn.href = originalUrl || `https://www.youtube.com/watch?v=${videoId}`;
+      document.getElementById('ytModalTitle').textContent = title || 'Video Pembelajaran';
+      document.getElementById('ytOpenTabBtn').href = originalUrl || `https://www.youtube.com/watch?v=${videoId}`;
       frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1`;
       modal.classList.remove('hidden');
     }
 
     function closeYouTubeModal() {
-      const modal = document.getElementById('ytModal');
-      const frame = document.getElementById('ytModalFrame');
-      frame.src = '';
-      modal.classList.add('hidden');
+      document.getElementById('ytModalFrame').src = '';
+      document.getElementById('ytModal').classList.add('hidden');
     }
 
     function getFileVisualMeta(jenis, url) {
@@ -874,11 +909,11 @@
 
       const banner = document.getElementById('roleBanner');
       if (isAdmin()) {
-        banner.innerHTML = '<span><strong>Mode Admin:</strong> Kelola master guru/siswa (Excel), seluruh pertemuan, visibilitas (ikon mata), dan pengaturan cloud.</span>';
+        banner.innerHTML = '<span><strong>Mode Admin:</strong> 1 pertemuan bisa di-share ke banyak kelas sekaligus, kelola master Excel, dan pengaturan cloud.</span>';
       } else if (isSiswa()) {
-        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Menampilkan pertemuan yang dibuka guru, komentar guru, serta pratinjau bahan ajar per pertemuan.</span>`;
+        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Menampilkan pertemuan yang dibuka untuk kelas Anda beserta bahan ajarnya.</span>`;
       } else {
-        banner.innerHTML = `<span><strong>Mode Guru:</strong> Edit pertemuan, hari/tanggal, ikon mata (bisa dilihat/sembunyi), komentar guru, dan link YouTube/PPT/Word/Excel untuk rombel <strong>${getAllowedClasses().join(', ') || '-'}</strong>.</span>`;
+        banner.innerHTML = `<span><strong>Mode Guru:</strong> Kelola 1 pertemuan untuk rombel <strong>${getAllowedClasses().join(', ') || '-'}</strong> tanpa duplikasi kartu.</span>`;
       }
 
       populateSelects();
@@ -916,8 +951,7 @@
     function renderTargetClassCheckboxes(selectedList = []) {
       const allowed = getAllowedClasses();
       const selectedSet = new Set(selectedList.map(normClass));
-      const container = document.getElementById('pKelasChecklist');
-      container.innerHTML = allowed.map(c => `
+      document.getElementById('pKelasChecklist').innerHTML = allowed.map(c => `
         <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-blue-50 text-xs font-semibold text-slate-800 cursor-pointer select-none">
           <input type="checkbox" name="targetKelas" value="${c}" ${selectedSet.has(c) ? 'checked' : ''} class="accent-blue-900 w-3.5 h-3.5" />
           <span>Kelas ${c}</span>
@@ -956,18 +990,18 @@
 
       const items = getPertemuanList()
         .filter(p => {
-          const k = normClass(p.kelas);
-          if (!allowed.has(k)) return false;
-          if (kFilter !== 'ALL' && k !== kFilter) return false;
+          const classes = (p.kelasList || []).filter(c => allowed.has(c));
+          if (!classes.length) return false;
+          if (kFilter !== 'ALL' && !classes.includes(kFilter)) return false;
           if (mFilter !== 'ALL' && String(p.mapel).toUpperCase() !== String(mFilter).toUpperCase()) return false;
-          if (isSiswa() && !p.visible) return false;
+          if (isSiswa()) return isMeetingVisibleForClass(p, currentUser.kelas);
           return true;
         })
-        .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || String(a.kelas).localeCompare(String(b.kelas)));
+        .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')));
 
       document.getElementById('pertemuanSubtitle').textContent = isSiswa()
         ? `Daftar pertemuan aktif Kelas ${currentUser.kelas}`
-        : 'Kelola pertemuan, jadwal hari/tanggal, visibilitas mata, komentar guru, dan bahan ajar.';
+        : '1 pertemuan dapat dibagikan ke 1 atau beberapa kelas sekaligus tanpa menduplikasi kartu.';
 
       const container = document.getElementById('pertemuanList');
       if (!items.length) {
@@ -977,23 +1011,36 @@
 
       container.innerHTML = items.map(p => {
         const canManage = isAdmin() || isGuru();
+        const activeClassForToggle = (kFilter !== 'ALL' && (p.kelasList || []).includes(kFilter))
+          ? kFilter
+          : (p.kelasList?.[0] || '');
+        const isOpenForToggle = activeClassForToggle ? isMeetingVisibleForClass(p, activeClassForToggle) : p.visible;
+
+        const classBadges = (p.kelasList || []).map(c => {
+          const open = isMeetingVisibleForClass(p, c);
+          if (isSiswa()) {
+            return `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-900 text-white">Kelas ${escapeHtml(c)}</span>`;
+          }
+          return `
+            <button type="button" onclick="toggleClassVisibility('${p.id}', '${c}')" title="Klik buka/tutup untuk Kelas ${c}"
+              class="text-xs font-bold px-2.5 py-0.5 rounded-full transition ${open ? 'bg-blue-900 text-white hover:bg-blue-950' : 'bg-amber-200 text-amber-950 hover:bg-amber-300'}">
+              Kelas ${escapeHtml(c)} ${open ? '✓' : '✕'}
+            </button>
+          `;
+        }).join('');
+
         const resHtml = (p.resources || []).length
           ? (p.resources || []).map(r => renderResourceCard(r)).join('')
           : '<span class="text-xs text-slate-400">Belum ada tautan bahan ajar.</span>';
 
         return `
-          <div class="border ${p.visible ? 'border-slate-200 bg-white' : 'border-amber-300 bg-amber-50/50'} rounded-xl p-4 space-y-3">
+          <div class="border ${isOpenForToggle ? 'border-slate-200 bg-white' : 'border-amber-300 bg-amber-50/50'} rounded-xl p-4 space-y-3">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <div class="flex flex-wrap items-center gap-2 mb-1">
-                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-900 text-white">Kelas ${escapeHtml(p.kelas)}</span>
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  ${classBadges}
                   <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-900">${escapeHtml(p.mapel)}</span>
                   <span class="text-xs text-slate-600 font-medium">${escapeHtml(p.hari)}, ${escapeHtml(formatTanggalIndo(p.tanggal))}</span>
-                  ${!isSiswa() ? `
-                    <span class="text-xs font-semibold px-2 py-0.5 rounded ${p.visible ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-200 text-amber-900'}">
-                      ${p.visible ? 'Bisa Dilihat Siswa' : 'Disembunyikan'}
-                    </span>
-                  ` : ''}
                 </div>
                 <h3 class="text-base font-bold text-slate-900">${escapeHtml(p.judul)}</h3>
                 <p class="text-[11px] text-slate-500">Guru: ${escapeHtml(p.guruNama || '-')}</p>
@@ -1001,13 +1048,13 @@
 
               ${canManage ? `
                 <div class="flex items-center gap-1.5 no-print">
-                  <button type="button" onclick="toggleVisibility('${p.id}')" title="${p.visible ? 'Sembunyikan dari siswa' : 'Tampilkan ke siswa'}"
+                  <button type="button" onclick="toggleClassVisibility('${p.id}', '${activeClassForToggle}')"
                     class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800">
-                    ${eyeIcon(p.visible)} ${p.visible ? 'Terbuka' : 'Tutup'}
+                    ${eyeIcon(isOpenForToggle)} ${activeClassForToggle ? `Kelas ${activeClassForToggle}` : 'Status'}
                   </button>
                   <button type="button" onclick="openPertemuanModal('${p.id}')"
                     class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">
-                    Edit / Salin Kelas
+                    Edit / Atur Kelas
                   </button>
                   <button type="button" onclick="deletePertemuan('${p.id}')"
                     class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
@@ -1036,9 +1083,9 @@
       if (id) {
         const p = getPertemuanList().find(x => x.id === id);
         if (!p) return;
-        document.getElementById('pertemuanModalTitle').textContent = 'Edit Pertemuan (Bisa sekalian salin ke kelas lain)';
+        document.getElementById('pertemuanModalTitle').textContent = 'Edit Pertemuan & Daftar Kelas';
         document.getElementById('pId').value = p.id;
-        renderTargetClassCheckboxes([normClass(p.kelas)]);
+        renderTargetClassCheckboxes(p.kelasList || []);
         document.getElementById('pMapel').value = p.mapel || '';
         document.getElementById('pJudul').value = p.judul || '';
         document.getElementById('pTanggal').value = p.tanggal || '2026-12-21';
@@ -1104,62 +1151,64 @@
         .filter(r => r.url || r.judul);
 
       const editId = document.getElementById('pId').value;
-      const mapel = document.getElementById('pMapel').value.trim();
-      const judul = document.getElementById('pJudul').value.trim();
-      const tanggal = document.getElementById('pTanggal').value;
-      const hari = document.getElementById('pHari').value;
-      const visible = document.getElementById('pVisible').checked;
-      const komentar = document.getElementById('pKomentar').value.trim();
-
       const list = getPertemuanList();
-      const existingItem = editId ? list.find(x => x.id === editId) : null;
-      const upsertedItems = [];
-      const baseStamp = Date.now();
+      const existing = editId ? list.find(x => x.id === editId) : null;
 
-      selectedClasses.forEach((kelas, idx) => {
-        const isOriginalClass = existingItem && normClass(existingItem.kelas) === kelas;
-        const itemId = isOriginalClass ? existingItem.id : `p_${baseStamp}_${kelas.replace('.', '_')}_${idx}`;
-        const payload = {
-          id: itemId,
-          kelas,
-          mapel,
-          judul,
-          tanggal,
-          hari,
-          visible,
-          komentar,
-          guruNip: isGuru() ? currentUser.id : (existingItem?.guruNip || currentUser.id),
-          guruNama: isGuru() ? currentUser.name : (existingItem?.guruNama || currentUser.name),
-          resources
-        };
+      const visible = document.getElementById('pVisible').checked;
+      const hiddenClasses = (existing?.hiddenClasses || []).filter(c => selectedClasses.includes(c));
 
-        const existingIdx = list.findIndex(x => x.id === itemId);
-        if (existingIdx >= 0) list[existingIdx] = payload;
-        else list.unshift(payload);
-
-        upsertedItems.push(payload);
+      const payload = normalizeMeeting({
+        id: existing?.id || 'p_' + Date.now(),
+        kelasList: selectedClasses,
+        hiddenClasses,
+        mapel: document.getElementById('pMapel').value.trim(),
+        judul: document.getElementById('pJudul').value.trim(),
+        tanggal: document.getElementById('pTanggal').value,
+        hari: document.getElementById('pHari').value,
+        visible,
+        komentar: document.getElementById('pKomentar').value.trim(),
+        guruNip: isGuru() ? currentUser.id : (existing?.guruNip || currentUser.id),
+        guruNama: isGuru() ? currentUser.name : (existing?.guruNama || currentUser.name),
+        resources
       });
+
+      const idx = list.findIndex(x => x.id === payload.id);
+      if (idx >= 0) list[idx] = payload;
+      else list.unshift(payload);
 
       saveJSON(STORAGE_KEYS.pertemuan, list);
       closePertemuanModal();
       renderPertemuan();
-      await upsertMeetingsToCloud(upsertedItems);
+      await upsertMeetingToCloud(payload);
     }
 
-    async function toggleVisibility(id) {
+    async function toggleClassVisibility(id, kelas) {
       if (isSiswa()) return;
       const list = getPertemuanList();
       const item = list.find(x => x.id === id);
       if (!item) return;
-      item.visible = !item.visible;
+
+      const k = normClass(kelas);
+      if (!k) {
+        item.visible = !item.visible;
+        item.hiddenClasses = item.visible ? [] : [...item.kelasList];
+      } else {
+        const currentlyOpen = isMeetingVisibleForClass(item, k);
+        const hidden = new Set(item.hiddenClasses || []);
+        if (currentlyOpen) hidden.add(k);
+        else hidden.delete(k);
+        item.hiddenClasses = Array.from(hidden);
+        item.visible = (item.kelasList || []).some(c => !item.hiddenClasses.includes(c));
+      }
+
       saveJSON(STORAGE_KEYS.pertemuan, list);
       renderPertemuan();
-      await upsertMeetingsToCloud([item]);
+      await upsertMeetingToCloud(item);
     }
 
     async function deletePertemuan(id) {
       if (isSiswa()) return;
-      if (!confirm('Hapus pertemuan ini?')) return;
+      if (!confirm('Hapus pertemuan ini dari seluruh kelas yang terhubung?')) return;
       saveJSON(STORAGE_KEYS.pertemuan, getPertemuanList().filter(x => x.id !== id));
       renderPertemuan();
       await deleteMeetingFromCloud(id);
