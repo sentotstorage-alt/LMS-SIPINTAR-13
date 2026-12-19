@@ -499,6 +499,7 @@
     let sbClient = null;
     let currentUser = null;
     let activeTab = 'pertemuan';
+    let adminSelectedGuruNip = '';
 
     function normClass(val) { return String(val || '').trim().replace(/\s+/g, ''); }
 
@@ -732,8 +733,70 @@
     function isGuru() { return currentUser?.role === 'guru'; }
     function isSiswa() { return currentUser?.role === 'siswa'; }
 
+    function getAdminGuruCards() {
+      const guruList = getGuruList();
+      const pertemuanList = getPertemuanList();
+      const map = new Map();
+
+      for (const g of guruList) {
+        const nip = String(g.nip || '').trim();
+        if (!nip) continue;
+        if (!map.has(nip)) {
+          map.set(nip, {
+            nip,
+            nama: g.nama || nip,
+            mapels: new Set(),
+            kelas: new Set(),
+            pertemuanCount: 0,
+            resourceCount: 0
+          });
+        }
+        const entry = map.get(nip);
+        if (g.mapel) entry.mapels.add(g.mapel.trim());
+        parseClasses(g.kelasRaw).forEach(c => entry.kelas.add(c));
+      }
+
+      for (const p of pertemuanList) {
+        const nip = String(p.guruNip || '').trim() || `nama:${(p.guruNama || '').trim()}`;
+        if (!map.has(nip)) {
+          map.set(nip, {
+            nip,
+            nama: p.guruNama || 'Guru Tanpa NIP',
+            mapels: new Set(),
+            kelas: new Set(),
+            pertemuanCount: 0,
+            resourceCount: 0
+          });
+        }
+        const entry = map.get(nip);
+        if (p.mapel) entry.mapels.add(p.mapel.trim());
+        (p.kelasList || []).forEach(c => entry.kelas.add(c));
+        entry.pertemuanCount += 1;
+        entry.resourceCount += (p.resources || []).length;
+      }
+
+      return Array.from(map.values()).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+    }
+
+    function selectAdminGuru(nip) {
+      adminSelectedGuruNip = nip;
+      populateSelects();
+      renderPertemuan();
+    }
+
+    function clearAdminGuru() {
+      adminSelectedGuruNip = '';
+      populateSelects();
+      renderPertemuan();
+    }
+
     function getAllowedClasses() {
-      if (isAdmin()) return ALL_CLASSES;
+      if (isAdmin()) {
+        if (!adminSelectedGuruNip) return ALL_CLASSES;
+        const card = getAdminGuruCards().find(g => g.nip === adminSelectedGuruNip);
+        const classes = card ? Array.from(card.kelas) : [];
+        return classes.length ? classes : ALL_CLASSES;
+      }
       if (isSiswa()) return [normClass(currentUser.kelas)];
       if (isGuru()) {
         const rows = getGuruList().filter(g => String(g.nip || '').trim() === String(currentUser.id || '').trim());
@@ -745,6 +808,10 @@
     }
 
     function getGuruMapels() {
+      if (isAdmin() && adminSelectedGuruNip) {
+        const card = getAdminGuruCards().find(g => g.nip === adminSelectedGuruNip);
+        return card ? Array.from(card.mapels) : [];
+      }
       if (!isGuru()) return [];
       const rows = getGuruList().filter(g => String(g.nip || '').trim() === String(currentUser.id || '').trim());
       return [...new Set(rows.map(r => (r.mapel || '').trim()).filter(Boolean))];
@@ -752,7 +819,10 @@
 
     function getFilteredGuru() {
       const all = getGuruList();
-      if (isAdmin()) return all;
+      if (isAdmin()) {
+        if (!adminSelectedGuruNip) return all;
+        return all.filter(g => String(g.nip || '').trim() === adminSelectedGuruNip);
+      }
       if (isGuru()) {
         const myNip = String(currentUser?.id || '').trim();
         return all.filter(g => String(g.nip || '').trim() === myNip);
@@ -1097,6 +1167,7 @@
     function logout() {
       closeYouTubeModal();
       closeDocModal();
+      adminSelectedGuruNip = '';
       currentUser = null;
       localStorage.removeItem(STORAGE_KEYS.session);
       document.getElementById('appScreen').classList.add('hidden');
@@ -1116,7 +1187,7 @@
 
       const banner = document.getElementById('roleBanner');
       if (isAdmin()) {
-        banner.innerHTML = '<span><strong>Mode Admin:</strong> 1 pertemuan bisa di-share ke banyak kelas sekaligus, kelola master Excel, dan pengaturan cloud.</span>';
+        banner.innerHTML = '<span><strong>Mode Admin:</strong> Pilih nama guru untuk melihat kegiatan KBM-nya, 1 pertemuan bisa di-share ke banyak kelas sekaligus, kelola master Excel, dan pengaturan cloud.</span>';
       } else if (isSiswa()) {
         banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Menampilkan pertemuan yang dibuka untuk kelas Anda. Klik <strong>Lihat Utuh</strong> untuk membaca atau <strong>Download</strong> untuk menyimpan materi.</span>`;
       } else {
@@ -1138,7 +1209,7 @@
       const opts = isSiswa()
         ? allowed.map(c => `<option value="${c}">Kelas ${c}</option>`)
         : [
-            `<option value="ALL">${isAdmin() ? 'Semua Rombel (30 Kelas)' : `Semua Rombel Saya (${allowed.join(', ')})`}</option>`,
+            `<option value="ALL">${isAdmin() ? (adminSelectedGuruNip ? 'Semua Rombel Guru Ini' : 'Semua Rombel (30 Kelas)') : `Semua Rombel Saya (${allowed.join(', ')})`}</option>`,
             ...allowed.map(c => `<option value="${c}">Kelas ${c}</option>`)
           ];
 
@@ -1191,6 +1262,47 @@
     }
 
     function renderPertemuan() {
+      const container = document.getElementById('pertemuanList');
+
+      if (isAdmin() && !adminSelectedGuruNip) {
+        document.getElementById('pertemuanSubtitle').textContent =
+          'Klik nama guru di bawah untuk menampilkan layar kegiatan KBM, pertemuan, dan bahan ajarnya.';
+        const cards = getAdminGuruCards();
+        if (!cards.length) {
+          container.innerHTML = '<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada data guru.</div>';
+          return;
+        }
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${cards.map(c => `
+              <button type="button" onclick='selectAdminGuru(${JSON.stringify(c.nip)})'
+                class="text-left rounded-xl border border-slate-200 hover:border-blue-600 bg-white hover:bg-blue-50/40 p-4 transition shadow-sm space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-slate-900 text-sm">${escapeHtml(c.nama)}</div>
+                    <div class="text-[11px] text-slate-500">NIP: ${escapeHtml(c.nip)}</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full bg-blue-900 text-white text-[11px] font-bold shrink-0">
+                    ${c.pertemuanCount} KBM
+                  </span>
+                </div>
+                <div class="text-xs text-sky-900 font-semibold">
+                  ${escapeHtml(Array.from(c.mapels).join(', ') || 'Mapel belum tercatat')}
+                </div>
+                <div class="text-[11px] text-slate-600 line-clamp-1">
+                  Kelas: ${escapeHtml(Array.from(c.kelas).join(', ') || '-')}
+                </div>
+                <div class="pt-1 text-[11px] font-semibold text-blue-700 flex items-center justify-between">
+                  <span>${c.resourceCount} bahan ajar</span>
+                  <span>Lihat KBM →</span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        `;
+        return;
+      }
+
       const allowed = new Set(getAllowedClasses());
       const kFilter = document.getElementById('filterPertemuanKelas').value || (isSiswa() ? currentUser.kelas : 'ALL');
       const mFilter = document.getElementById('filterPertemuanMapel').value || 'ALL';
@@ -1198,6 +1310,10 @@
 
       const items = getPertemuanList()
         .filter(p => {
+          if (isAdmin() && adminSelectedGuruNip) {
+            const pKey = String(p.guruNip || '').trim() || `nama:${(p.guruNama || '').trim()}`;
+            if (pKey !== adminSelectedGuruNip) return false;
+          }
           const classes = (p.kelasList || []).filter(c => allowed.has(c));
           if (!classes.length) return false;
           if (kFilter !== 'ALL' && !classes.includes(kFilter)) return false;
@@ -1207,11 +1323,20 @@
         })
         .sort((a, b) => comparePertemuan(a, b, sortMode));
 
-      document.getElementById('pertemuanSubtitle').textContent = isSiswa()
-        ? `Daftar pertemuan aktif Kelas ${currentUser.kelas}`
-        : '1 pertemuan dapat dibagikan ke 1 atau beberapa kelas sekaligus tanpa menduplikasi kartu.';
+      if (isAdmin() && adminSelectedGuruNip) {
+        const guruCard = getAdminGuruCards().find(g => g.nip === adminSelectedGuruNip);
+        document.getElementById('pertemuanSubtitle').innerHTML = `
+          <button type="button" onclick="clearAdminGuru()" class="mr-2 px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold no-print">
+            ← Semua Guru
+          </button>
+          Kegiatan KBM: <strong>${escapeHtml(guruCard?.nama || adminSelectedGuruNip)}</strong>
+        `;
+      } else if (isSiswa()) {
+        document.getElementById('pertemuanSubtitle').textContent = `Daftar pertemuan aktif Kelas ${currentUser.kelas}`;
+      } else {
+        document.getElementById('pertemuanSubtitle').textContent = '1 pertemuan dapat dibagikan ke 1 atau beberapa kelas sekaligus tanpa menduplikasi kartu.';
+      }
 
-      const container = document.getElementById('pertemuanList');
       if (!items.length) {
         container.innerHTML = '<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada pertemuan yang ditampilkan.</div>';
         return;
@@ -1365,6 +1490,10 @@
       const visible = document.getElementById('pVisible').checked;
       const hiddenClasses = (existing?.hiddenClasses || []).filter(c => selectedClasses.includes(c));
 
+      const adminCard = (isAdmin() && adminSelectedGuruNip)
+        ? getAdminGuruCards().find(g => g.nip === adminSelectedGuruNip)
+        : null;
+
       const payload = normalizeMeeting({
         id: existing?.id || 'p_' + Date.now(),
         kelasList: selectedClasses,
@@ -1375,8 +1504,8 @@
         hari: document.getElementById('pHari').value,
         visible,
         komentar: document.getElementById('pKomentar').value.trim(),
-        guruNip: isGuru() ? currentUser.id : (existing?.guruNip || currentUser.id),
-        guruNama: isGuru() ? currentUser.name : (existing?.guruNama || currentUser.name),
+        guruNip: isGuru() ? currentUser.id : (existing?.guruNip || adminCard?.nip || currentUser.id),
+        guruNama: isGuru() ? currentUser.name : (existing?.guruNama || adminCard?.nama || currentUser.name),
         resources
       });
 
