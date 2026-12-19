@@ -753,6 +753,10 @@
     function getFilteredGuru() {
       const all = getGuruList();
       if (isAdmin()) return all;
+      if (isGuru()) {
+        const myNip = String(currentUser?.id || '').trim();
+        return all.filter(g => String(g.nip || '').trim() === myNip);
+      }
       const allowed = new Set(getAllowedClasses());
       return all.filter(g => parseClasses(g.kelasRaw).some(c => allowed.has(c)));
     }
