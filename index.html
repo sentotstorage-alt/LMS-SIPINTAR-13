@@ -304,7 +304,7 @@
 
   <!-- MODAL PRATINJAU UTUH DOKUMEN (PDF / WORD / PPT / EXCEL / FOTO) -->
   <div id="docModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center p-2 sm:p-4 z-50" onclick="if(event.target===this) closeDocModal()">
-    <div class="bg-slate-950 text-white rounded-2xl max-w-5xl w-full h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-800">
+    <div id="docModalBox" class="bg-slate-950 text-white rounded-2xl max-w-5xl w-full h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-800">
       <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-800 bg-slate-900 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <span id="docModalBadge" class="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold shrink-0">PDF</span>
@@ -315,10 +315,10 @@
             class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
             ⬇ Download File
           </a>
-          <a id="docOpenTabBtn" href="#" target="_blank" rel="noopener noreferrer"
+          <button id="docFullscreenBtn" type="button" onclick="toggleDocFullscreen()"
             class="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold">
-            Buka Penuh ↗
-          </a>
+            Layar Penuh
+          </button>
           <button type="button" onclick="closeDocModal()"
             class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
             &times; Tutup
@@ -330,7 +330,7 @@
         <img id="docModalImg" class="hidden max-w-full max-h-full object-contain" src="" alt="Pratinjau Gambar" />
       </div>
       <div class="px-4 py-2 text-[11px] text-slate-400 bg-slate-950 border-t border-slate-800 shrink-0">
-        Menampilkan mode baca bersih (tanpa menu edit/komentar). Jika di HP layar putih/meminta izin, klik <strong>Download File</strong> atau <strong>Buka Penuh ↗</strong>.
+        Menampilkan mode baca bersih di dalam SIPINTAR 13. Klik <strong>Layar Penuh</strong> untuk memperbesar tanpa keluar ke Google Drive, atau <strong>Download File</strong> untuk menyimpan.
       </div>
     </div>
   </div>
@@ -793,12 +793,10 @@
       document.getElementById('ytModal').classList.add('hidden');
     }
 
-    // HELPER PRATINJAU UTUH & DOWNLOAD UNTUK PDF, WORD, PPT, EXCEL, FOTO
     function resolveDocumentUrls(rawUrl, jenis) {
       const url = String(rawUrl || '').trim();
       const j = String(jenis || '').toUpperCase();
 
-      // 1. Google Drive / Docs / Slides / Sheets
       const gFile = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
       const gOpen = url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
       const gDoc  = url.match(/docs\.google\.com\/(document|presentation|spreadsheets)\/d\/([a-zA-Z0-9_-]+)/);
@@ -825,7 +823,6 @@
         };
       }
 
-      // 2. Link langsung (misal Supabase Storage / CDN / GitHub)
       const isOffice = ['WORD', 'PPT', 'EXCEL'].includes(j) || /\.(docx?|pptx?|xlsx?)(\?|$)/i.test(url);
       const isPdf = j === 'PDF' || /\.pdf(\?|$)/i.test(url);
       const isImg = j === 'FOTO' || /\.(png|jpe?g|gif|webp)(\?|$)/i.test(url);
@@ -845,6 +842,40 @@
       };
     }
 
+    function syncFullscreenButtonLabel() {
+      const btn = document.getElementById('docFullscreenBtn');
+      const box = document.getElementById('docModalBox');
+      if (!btn || !box) return;
+      const expanded = Boolean(document.fullscreenElement === box) || box.classList.contains('w-screen');
+      btn.textContent = expanded ? 'Keluar Layar Penuh' : 'Layar Penuh';
+    }
+
+    async function toggleDocFullscreen() {
+      const box = document.getElementById('docModalBox');
+      if (!box) return;
+      try {
+        if (document.fullscreenElement === box) {
+          await document.exitFullscreen();
+        } else if (box.requestFullscreen) {
+          await box.requestFullscreen();
+        } else {
+          throw new Error('Fullscreen API not supported');
+        }
+      } catch {
+        const isExpanded = box.classList.contains('w-screen');
+        box.classList.toggle('max-w-5xl', isExpanded);
+        box.classList.toggle('h-[92vh]', isExpanded);
+        box.classList.toggle('rounded-2xl', isExpanded);
+        box.classList.toggle('max-w-none', !isExpanded);
+        box.classList.toggle('w-screen', !isExpanded);
+        box.classList.toggle('h-screen', !isExpanded);
+        box.classList.toggle('rounded-none', !isExpanded);
+      }
+      syncFullscreenButtonLabel();
+    }
+
+    document.addEventListener('fullscreenchange', syncFullscreenButtonLabel);
+
     function openDocModal(rawUrl, title, jenis) {
       const resolved = resolveDocumentUrls(rawUrl, jenis);
       const meta = getFileVisualMeta(jenis, rawUrl);
@@ -853,7 +884,6 @@
       document.getElementById('docModalBadge').className = `px-2 py-0.5 rounded ${meta.badge} text-white text-[10px] font-bold shrink-0`;
       document.getElementById('docModalTitle').textContent = title || 'Pratinjau Dokumen';
       document.getElementById('docDownloadBtn').href = resolved.downloadUrl;
-      document.getElementById('docOpenTabBtn').href = resolved.openUrl;
 
       const frame = document.getElementById('docModalFrame');
       const img = document.getElementById('docModalImg');
@@ -870,13 +900,23 @@
         frame.src = resolved.previewUrl;
       }
 
+      syncFullscreenButtonLabel();
       document.getElementById('docModal').classList.remove('hidden');
     }
 
     function closeDocModal() {
+      const box = document.getElementById('docModalBox');
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      if (box) {
+        box.classList.remove('max-w-none', 'w-screen', 'h-screen', 'rounded-none');
+        box.classList.add('max-w-5xl', 'h-[92vh]', 'rounded-2xl');
+      }
       document.getElementById('docModalFrame').src = '';
       document.getElementById('docModalImg').src = '';
       document.getElementById('docModal').classList.add('hidden');
+      syncFullscreenButtonLabel();
     }
 
     function getFileVisualMeta(jenis, url) {
