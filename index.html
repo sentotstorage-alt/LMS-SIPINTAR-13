@@ -320,7 +320,7 @@
 
       <div class="space-y-2">
         <div class="flex items-center justify-between">
-          <label class="text-xs font-semibold text-slate-700">Bahan Ajar / Link Share (Video, PPT, Word, Excel, PDF, dll)</label>
+          <label class="text-xs font-semibold text-slate-700">Bahan Ajar / Link Share (YouTube, PPT, Word, Excel, PDF, Foto, Link)</label>
           <button type="button" onclick="addResourceRow()" class="text-xs font-semibold text-blue-700 hover:underline">+ Tambah Link</button>
         </div>
         <div id="pResourcesList" class="space-y-2"></div>
@@ -382,19 +382,19 @@
         komentar: 'Baca LKPD halaman 1-4 terlebih dahulu, lalu tonton video penjelasan sebelum diskusi.',
         resources: [
           { jenis: 'PDF', judul: 'LKPD Sistem Koordinasi', url: 'https://example.com/lkpd-ipa-9.pdf' },
-          { jenis: 'Video', judul: 'Video Sistem Saraf', url: 'https://youtube.com' },
-          { jenis: 'PPT', judul: 'Slide Presentasi', url: 'https://example.com/ppt-ipa-9' }
+          { jenis: 'Video', judul: 'Video Sistem Saraf', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+          { jenis: 'PPT', judul: 'Slide Presentasi', url: 'https://example.com/ppt-ipa-9.pptx' }
         ]
       }
     ];
 
     const STORAGE_KEYS = {
-      session: 'sipintar13_session_v2',
-      guru: 'sipintar13_guru_v2',
-      siswa: 'sipintar13_siswa_v2',
-      pertemuan: 'sipintar13_pertemuan_v2',
-      tugas: 'sipintar13_tugas_v2',
-      cloud: 'sipintar13_cloud_v2'
+      session: 'sipintar13_session_v3',
+      guru: 'sipintar13_guru_v3',
+      siswa: 'sipintar13_siswa_v3',
+      pertemuan: 'sipintar13_pertemuan_v3',
+      tugas: 'sipintar13_tugas_v3',
+      cloud: 'sipintar13_cloud_v3'
     };
 
     const DEFAULT_CLOUD = { url: 'https://edxvxcgogqcvgzpzovpn.supabase.co', key: '' };
@@ -507,6 +507,92 @@
       if (!isNaN(d.getTime())) document.getElementById('pHari').value = HARI_ID[d.getDay()];
     }
 
+    function extractYouTubeId(url) {
+      if (!url) return '';
+      const patterns = [
+        /(?:youtube\.com\/watch\?v=|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{6,})/,
+        /youtu\.be\/([A-Za-z0-9_-]{6,})/
+      ];
+      for (const re of patterns) {
+        const m = String(url).match(re);
+        if (m && m[1]) return m[1];
+      }
+      return '';
+    }
+
+    function getFileVisualMeta(jenis, url) {
+      const j = String(jenis || '').toUpperCase();
+      const u = String(url || '').toLowerCase();
+      if (j === 'PPT' || /\.(ppt|pptx)(\?|$)/.test(u)) {
+        return { label: 'PPT', badge: 'bg-orange-600', border: 'border-orange-200', bg: 'bg-orange-50', icon: '📊' };
+      }
+      if (j === 'WORD' || /\.(doc|docx)(\?|$)/.test(u)) {
+        return { label: 'WORD', badge: 'bg-blue-700', border: 'border-blue-200', bg: 'bg-blue-50', icon: '📄' };
+      }
+      if (j === 'EXCEL' || /\.(xls|xlsx|csv)(\?|$)/.test(u)) {
+        return { label: 'EXCEL', badge: 'bg-emerald-700', border: 'border-emerald-200', bg: 'bg-emerald-50', icon: '📗' };
+      }
+      if (j === 'PDF' || /\.pdf(\?|$)/.test(u)) {
+        return { label: 'PDF', badge: 'bg-rose-700', border: 'border-rose-200', bg: 'bg-rose-50', icon: '📕' };
+      }
+      if (j === 'FOTO' || /\.(png|jpe?g|gif|webp)(\?|$)/.test(u)) {
+        return { label: 'FOTO', badge: 'bg-purple-700', border: 'border-purple-200', bg: 'bg-purple-50', icon: '🖼️' };
+      }
+      return { label: j || 'LINK', badge: 'bg-slate-800', border: 'border-slate-200', bg: 'bg-slate-50', icon: '🔗' };
+    }
+
+    function getDomainLabel(url) {
+      try { return new URL(url).hostname.replace(/^www\./, ''); }
+      catch { return 'Tautan bahan ajar'; }
+    }
+
+    function renderResourceCard(r) {
+      const rawUrl = (r.url || '').trim();
+      const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '#';
+      const ytId = extractYouTubeId(safeUrl);
+      const title = escapeHtml(r.judul || getDomainLabel(safeUrl));
+      const domain = escapeHtml(getDomainLabel(safeUrl));
+
+      if (ytId) {
+        const thumb = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+        return `
+          <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer"
+            class="group w-56 rounded-xl border border-red-200 bg-white overflow-hidden shadow-sm hover:shadow transition flex flex-col">
+            <div class="relative aspect-video bg-slate-900 overflow-hidden">
+              <img src="${thumb}" alt="${title}" loading="lazy"
+                onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center text-white text-xs font-bold\\'>▶ YouTube</div>'"
+                class="w-full h-full object-cover group-hover:scale-105 transition duration-200" />
+              <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">YOUTUBE</span>
+            </div>
+            <div class="p-2.5 text-left">
+              <div class="text-xs font-bold text-slate-900 line-clamp-2">${title}</div>
+              <div class="text-[10px] text-slate-500 mt-1">${domain}</div>
+            </div>
+          </a>
+        `;
+      }
+
+      const meta = getFileVisualMeta(r.jenis, safeUrl);
+      const isImage = meta.label === 'FOTO' && safeUrl !== '#';
+
+      return `
+        <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer"
+          class="group w-56 rounded-xl border ${meta.border} ${meta.bg} overflow-hidden shadow-sm hover:shadow transition flex flex-col">
+          <div class="h-24 flex items-center justify-center bg-white/80 border-b ${meta.border} overflow-hidden relative">
+            ${isImage
+              ? `<img src="${escapeHtml(safeUrl)}" alt="${title}" loading="lazy" class="w-full h-full object-cover" />`
+              : `<span class="text-3xl">${meta.icon}</span>`
+            }
+            <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded ${meta.badge} text-white text-[10px] font-bold">${meta.label}</span>
+          </div>
+          <div class="p-2.5 text-left">
+            <div class="text-xs font-bold text-slate-900 line-clamp-2">${title}</div>
+            <div class="text-[10px] text-slate-500 mt-1">${domain}</div>
+          </div>
+        </a>
+      `;
+    }
+
     function eyeIcon(visible) {
       return visible
         ? `<svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>`
@@ -583,9 +669,9 @@
       if (isAdmin()) {
         banner.innerHTML = '<span><strong>Mode Admin:</strong> Kelola master guru/siswa (Excel), seluruh pertemuan, visibilitas (ikon mata), dan pengaturan cloud.</span>';
       } else if (isSiswa()) {
-        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Menampilkan pertemuan yang dibuka guru, komentar guru, serta tautan bahan ajar per pertemuan.</span>`;
+        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Menampilkan pertemuan yang dibuka guru, komentar guru, serta pratinjau bahan ajar per pertemuan.</span>`;
       } else {
-        banner.innerHTML = `<span><strong>Mode Guru:</strong> Edit pertemuan, hari/tanggal, ikon mata (bisa dilihat/sembunyi), komentar guru, dan link Video/PPT/Word/Excel untuk rombel <strong>${getAllowedClasses().join(', ') || '-'}</strong>.</span>`;
+        banner.innerHTML = `<span><strong>Mode Guru:</strong> Edit pertemuan, hari/tanggal, ikon mata (bisa dilihat/sembunyi), komentar guru, dan link YouTube/PPT/Word/Excel untuk rombel <strong>${getAllowedClasses().join(', ') || '-'}</strong>.</span>`;
       }
 
       populateSelects();
@@ -638,7 +724,6 @@
       if (isAdmin()) renderAdminMaster();
     }
 
-    // PERTEMUAN
     function renderPertemuan() {
       const allowed = new Set(getAllowedClasses());
       const kFilter = document.getElementById('filterPertemuanKelas').value || (isSiswa() ? currentUser.kelas : 'ALL');
@@ -668,16 +753,7 @@
       container.innerHTML = items.map(p => {
         const canManage = isAdmin() || (isGuru() && String(p.guruNip) === String(currentUser.id));
         const resHtml = (p.resources || []).length
-          ? (p.resources || []).map(r => {
-              const safeUrl = /^https?:\/\//i.test(r.url || '') ? r.url : '#';
-              return `
-                <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs font-semibold">
-                  <span class="px-1.5 py-0.5 rounded bg-blue-900 text-white text-[10px]">${escapeHtml(r.jenis || 'LINK')}</span>
-                  <span>${escapeHtml(r.judul || r.url || 'Buka Bahan')}</span>
-                </a>
-              `;
-            }).join('')
+          ? (p.resources || []).map(r => renderResourceCard(r)).join('')
           : '<span class="text-xs text-slate-400">Belum ada tautan bahan ajar.</span>';
 
         return `
@@ -720,7 +796,7 @@
               <span class="font-bold text-slate-900">Komentar Guru:</span> ${escapeHtml(p.komentar || 'Tidak ada catatan khusus.')}
             </div>
 
-            <div class="flex flex-wrap gap-2">${resHtml}</div>
+            <div class="flex flex-wrap gap-3">${resHtml}</div>
           </div>
         `;
       }).join('');
@@ -769,7 +845,7 @@
       div.className = 'res-row grid grid-cols-1 sm:grid-cols-12 gap-2';
       div.innerHTML = `
         <select class="res-jenis sm:col-span-2 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">
-          ${['Video','PPT','Word','Excel','PDF','Link'].map(opt => `<option ${opt===jenis?'selected':''}>${opt}</option>`).join('')}
+          ${['Video','PPT','Word','Excel','PDF','Foto','Link'].map(opt => `<option ${opt===jenis?'selected':''}>${opt}</option>`).join('')}
         </select>
         <input type="text" value="${escapeHtml(judul)}" placeholder="Nama bahan (misal: Slide Bab 2)"
           class="res-judul sm:col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
@@ -836,7 +912,6 @@
       renderPertemuan();
     }
 
-    // TUGAS
     function renderTugas() {
       const allowed = new Set(getAllowedClasses());
       const filterVal = document.getElementById('filterTugasKelas').value || (isSiswa() ? currentUser.kelas : 'ALL');
@@ -907,7 +982,6 @@
       alert('Jawaban tugas tersimpan.');
     }
 
-    // GURU & MAPEL
     function renderGuruKelas() {
       const rows = getFilteredGuru();
       document.getElementById('guruKelasTitle').textContent = isSiswa() ? `Guru & Mata Pelajaran Kelas ${currentUser.kelas}` : 'Rombel & Mata Pelajaran yang Saya Ampu';
@@ -918,7 +992,6 @@
         : '<tr><td colspan="5" class="p-4 text-center text-slate-500">Belum ada data guru yang cocok.</td></tr>';
     }
 
-    // ADMIN MASTER
     function renderAdminMaster() {
       if (!isAdmin()) return;
       const guru = getGuruList(), siswa = getSiswaList();
