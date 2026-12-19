@@ -302,6 +302,39 @@
     </div>
   </div>
 
+  <!-- MODAL PRATINJAU UTUH DOKUMEN (PDF / WORD / PPT / EXCEL / FOTO) -->
+  <div id="docModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center p-2 sm:p-4 z-50" onclick="if(event.target===this) closeDocModal()">
+    <div class="bg-slate-950 text-white rounded-2xl max-w-5xl w-full h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-800">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-800 bg-slate-900 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="docModalBadge" class="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold shrink-0">PDF</span>
+          <h3 id="docModalTitle" class="font-bold text-sm sm:text-base truncate">Pratinjau Dokumen</h3>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="docDownloadBtn" href="#" target="_blank" rel="noopener noreferrer" download
+            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+            ⬇ Download File
+          </a>
+          <a id="docOpenTabBtn" href="#" target="_blank" rel="noopener noreferrer"
+            class="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold">
+            Buka Penuh ↗
+          </a>
+          <button type="button" onclick="closeDocModal()"
+            class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
+            &times; Tutup
+          </button>
+        </div>
+      </div>
+      <div id="docModalBody" class="flex-1 bg-slate-900 relative overflow-hidden flex items-center justify-center">
+        <iframe id="docModalFrame" class="w-full h-full border-0 bg-white" src="" title="Pratinjau Dokumen" allowfullscreen></iframe>
+        <img id="docModalImg" class="hidden max-w-full max-h-full object-contain" src="" alt="Pratinjau Gambar" />
+      </div>
+      <div class="px-4 py-2 text-[11px] text-slate-400 bg-slate-950 border-t border-slate-800 shrink-0">
+        Menampilkan mode baca bersih (tanpa menu edit/komentar). Jika di HP layar putih/meminta izin, klik <strong>Download File</strong> atau <strong>Buka Penuh ↗</strong>.
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL TAMBAH / EDIT PERTEMUAN -->
   <div id="pertemuanModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
     <form id="pertemuanForm" onsubmit="savePertemuan(event)" class="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl my-auto">
@@ -311,7 +344,6 @@
       </div>
       <input type="hidden" id="pId" />
 
-      <!-- PILIHAN KELAS: 1 PERTEMUAN UNTUK 1 ATAU BANYAK KELAS -->
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <label class="text-xs font-bold text-slate-800">
@@ -761,6 +793,92 @@
       document.getElementById('ytModal').classList.add('hidden');
     }
 
+    // HELPER PRATINJAU UTUH & DOWNLOAD UNTUK PDF, WORD, PPT, EXCEL, FOTO
+    function resolveDocumentUrls(rawUrl, jenis) {
+      const url = String(rawUrl || '').trim();
+      const j = String(jenis || '').toUpperCase();
+
+      // 1. Google Drive / Docs / Slides / Sheets
+      const gFile = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const gOpen = url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
+      const gDoc  = url.match(/docs\.google\.com\/(document|presentation|spreadsheets)\/d\/([a-zA-Z0-9_-]+)/);
+
+      if (gFile || gOpen) {
+        const id = (gFile || gOpen)[1];
+        return {
+          previewUrl: `https://drive.google.com/file/d/${id}/preview`,
+          downloadUrl: `https://drive.google.com/uc?export=download&id=${id}`,
+          openUrl: `https://drive.google.com/file/d/${id}/view`,
+          isDirectImage: j === 'FOTO'
+        };
+      }
+
+      if (gDoc) {
+        const kind = gDoc[1];
+        const id = gDoc[2];
+        const exportFmt = kind === 'document' ? 'docx' : kind === 'presentation' ? 'pptx' : 'xlsx';
+        return {
+          previewUrl: `https://docs.google.com/${kind}/d/${id}/preview`,
+          downloadUrl: `https://docs.google.com/${kind}/d/${id}/export?format=${exportFmt}`,
+          openUrl: url,
+          isDirectImage: false
+        };
+      }
+
+      // 2. Link langsung (misal Supabase Storage / CDN / GitHub)
+      const isOffice = ['WORD', 'PPT', 'EXCEL'].includes(j) || /\.(docx?|pptx?|xlsx?)(\?|$)/i.test(url);
+      const isPdf = j === 'PDF' || /\.pdf(\?|$)/i.test(url);
+      const isImg = j === 'FOTO' || /\.(png|jpe?g|gif|webp)(\?|$)/i.test(url);
+
+      let previewUrl = url;
+      if (isOffice) {
+        previewUrl = `https://docs.google.com/gview?url=${encodeURIComponent(url)}&embedded=true`;
+      } else if (isPdf && !url.includes('#')) {
+        previewUrl = `${url}#toolbar=0&navpanes=0`;
+      }
+
+      return {
+        previewUrl,
+        downloadUrl: url,
+        openUrl: url,
+        isDirectImage: isImg
+      };
+    }
+
+    function openDocModal(rawUrl, title, jenis) {
+      const resolved = resolveDocumentUrls(rawUrl, jenis);
+      const meta = getFileVisualMeta(jenis, rawUrl);
+
+      document.getElementById('docModalBadge').textContent = meta.label;
+      document.getElementById('docModalBadge').className = `px-2 py-0.5 rounded ${meta.badge} text-white text-[10px] font-bold shrink-0`;
+      document.getElementById('docModalTitle').textContent = title || 'Pratinjau Dokumen';
+      document.getElementById('docDownloadBtn').href = resolved.downloadUrl;
+      document.getElementById('docOpenTabBtn').href = resolved.openUrl;
+
+      const frame = document.getElementById('docModalFrame');
+      const img = document.getElementById('docModalImg');
+
+      if (resolved.isDirectImage && !resolved.previewUrl.includes('drive.google.com')) {
+        frame.src = '';
+        frame.classList.add('hidden');
+        img.src = resolved.previewUrl;
+        img.classList.remove('hidden');
+      } else {
+        img.src = '';
+        img.classList.add('hidden');
+        frame.classList.remove('hidden');
+        frame.src = resolved.previewUrl;
+      }
+
+      document.getElementById('docModal').classList.remove('hidden');
+    }
+
+    function closeDocModal() {
+      document.getElementById('docModalFrame').src = '';
+      document.getElementById('docModalImg').src = '';
+      document.getElementById('docModal').classList.add('hidden');
+    }
+
     function getFileVisualMeta(jenis, url) {
       const j = String(jenis || '').toUpperCase();
       const u = String(url || '').toLowerCase();
@@ -814,23 +932,37 @@
       }
 
       const meta = getFileVisualMeta(r.jenis, safeUrl);
-      const isImage = meta.label === 'FOTO' && safeUrl !== '#';
+      const resolved = resolveDocumentUrls(safeUrl, r.jenis);
+      const isImage = meta.label === 'FOTO' && safeUrl !== '#' && !safeUrl.includes('drive.google.com');
 
       return `
-        <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer"
-          class="group w-56 rounded-xl border ${meta.border} ${meta.bg} overflow-hidden shadow-sm hover:shadow transition flex flex-col">
-          <div class="h-24 flex items-center justify-center bg-white/80 border-b ${meta.border} overflow-hidden relative">
-            ${isImage
-              ? `<img src="${escapeHtml(safeUrl)}" alt="${title}" loading="lazy" class="w-full h-full object-cover" />`
-              : `<span class="text-3xl">${meta.icon}</span>`
-            }
-            <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded ${meta.badge} text-white text-[10px] font-bold">${meta.label}</span>
+        <div class="w-56 rounded-xl border ${meta.border} ${meta.bg} overflow-hidden shadow-sm hover:shadow transition flex flex-col">
+          <button type="button" onclick='openDocModal(${JSON.stringify(safeUrl)}, ${JSON.stringify(titleText)}, ${JSON.stringify(meta.label)})'
+            class="group text-left flex-1 flex flex-col">
+            <div class="h-24 w-full flex items-center justify-center bg-white/80 border-b ${meta.border} overflow-hidden relative">
+              ${isImage
+                ? `<img src="${escapeHtml(safeUrl)}" alt="${title}" loading="lazy" class="w-full h-full object-cover" />`
+                : `<span class="text-3xl group-hover:scale-110 transition">${meta.icon}</span>`
+              }
+              <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded ${meta.badge} text-white text-[10px] font-bold">${meta.label}</span>
+              <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-semibold">👁 Lihat Utuh</span>
+            </div>
+            <div class="p-2.5">
+              <div class="text-xs font-bold text-slate-900 line-clamp-2">${title}</div>
+              <div class="text-[10px] text-slate-500 mt-1">${domain}</div>
+            </div>
+          </button>
+          <div class="px-2.5 pb-2 pt-1.5 bg-white/90 border-t ${meta.border} flex items-center justify-between text-[11px]">
+            <button type="button" onclick='openDocModal(${JSON.stringify(safeUrl)}, ${JSON.stringify(titleText)}, ${JSON.stringify(meta.label)})'
+              class="text-blue-700 hover:underline font-semibold">
+              Baca
+            </button>
+            <a href="${escapeHtml(resolved.downloadUrl)}" target="_blank" rel="noopener noreferrer" download
+              class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+              ⬇ Download
+            </a>
           </div>
-          <div class="p-2.5 text-left">
-            <div class="text-xs font-bold text-slate-900 line-clamp-2">${title}</div>
-            <div class="text-[10px] text-slate-500 mt-1">${domain}</div>
-          </div>
-        </a>
+        </div>
       `;
     }
 
@@ -890,6 +1022,7 @@
 
     function logout() {
       closeYouTubeModal();
+      closeDocModal();
       currentUser = null;
       localStorage.removeItem(STORAGE_KEYS.session);
       document.getElementById('appScreen').classList.add('hidden');
@@ -911,7 +1044,7 @@
       if (isAdmin()) {
         banner.innerHTML = '<span><strong>Mode Admin:</strong> 1 pertemuan bisa di-share ke banyak kelas sekaligus, kelola master Excel, dan pengaturan cloud.</span>';
       } else if (isSiswa()) {
-        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Menampilkan pertemuan yang dibuka untuk kelas Anda beserta bahan ajarnya.</span>`;
+        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Menampilkan pertemuan yang dibuka untuk kelas Anda. Klik <strong>Lihat Utuh</strong> untuk membaca atau <strong>Download</strong> untuk menyimpan materi.</span>`;
       } else {
         banner.innerHTML = `<span><strong>Mode Guru:</strong> Kelola 1 pertemuan untuk rombel <strong>${getAllowedClasses().join(', ') || '-'}</strong> tanpa duplikasi kartu.</span>`;
       }
@@ -1120,9 +1253,9 @@
         <select class="res-jenis sm:col-span-2 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">
           ${['Video','PPT','Word','Excel','PDF','Foto','Link'].map(opt => `<option ${opt===jenis?'selected':''}>${opt}</option>`).join('')}
         </select>
-        <input type="text" value="${escapeHtml(judul)}" placeholder="Nama bahan (misal: Video Sistem Saraf)"
+        <input type="text" value="${escapeHtml(judul)}" placeholder="Nama bahan (misal: LKPD Bab 2)"
           class="res-judul sm:col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
-        <input type="text" value="${escapeHtml(url)}" placeholder="https://..."
+        <input type="text" value="${escapeHtml(url)}" placeholder="https://drive.google.com/file/d/.../view"
           class="res-url sm:col-span-5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
         <button type="button" onclick="this.parentElement.remove()" class="sm:col-span-1 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold py-1.5">x</button>
       `;
