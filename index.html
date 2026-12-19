@@ -69,7 +69,7 @@
             <div class="flex items-center gap-2">
               <span class="font-bold text-lg tracking-wide">SIPINTAR 13</span>
               <span id="cloudBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-300/40 text-emerald-100">
-                Supabase Siap
+                Memeriksa Cloud...
               </span>
             </div>
             <p class="text-xs text-sky-100">SMP Negeri 13 Bandar Lampung • Jl. Marga No. 57, Beringin Raya, Kemiling</p>
@@ -77,6 +77,10 @@
         </div>
 
         <div class="flex items-center gap-3">
+          <button type="button" onclick="syncFromCloud(true)"
+            class="px-3 py-1.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-300/40 text-xs font-semibold transition">
+            ↻ Sinkronkan
+          </button>
           <button id="btnCloudConfig" type="button" onclick="openCloudModal()"
             class="hidden px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-medium transition">
             Pengaturan Cloud
@@ -263,12 +267,42 @@
     <footer class="bg-slate-900 text-slate-300 text-xs py-3 px-4 no-print">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
         <span>SMP NEGERI 13 BANDAR LAMPUNG • Jl. Marga No. 57, Kel. Beringin Raya, Kec. Kemiling</span>
-        <span>Powered by Netlify &amp; Supabase</span>
+        <span>Powered by Netlify, GitHub Pages &amp; Supabase</span>
       </div>
     </footer>
   </div>
 
-  <!-- MODAL TAMBAH / EDIT PERTEMUAN (GURU & ADMIN) -->
+  <!-- MODAL PEMUTAR YOUTUBE NOCOKIE -->
+  <div id="ytModal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50" onclick="if(event.target===this) closeYouTubeModal()">
+    <div class="bg-slate-950 text-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-800">
+      <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Mode Privasi (youtube-nocookie.com)</div>
+          <h3 id="ytModalTitle" class="font-bold text-sm sm:text-base truncate">Video Pembelajaran</h3>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="ytOpenTabBtn" href="#" target="_blank" rel="noopener noreferrer"
+            class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">
+            Buka di Tab Baru
+          </a>
+          <button type="button" onclick="closeYouTubeModal()"
+            class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">
+            &times; Tutup
+          </button>
+        </div>
+      </div>
+      <div class="aspect-video bg-black">
+        <iframe id="ytModalFrame" class="w-full h-full" src="" title="Video Pembelajaran"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen></iframe>
+      </div>
+      <div class="px-4 py-2.5 text-[11px] text-slate-400 bg-slate-900">
+        Catatan: Mode <code>youtube-nocookie</code> mengurangi cookie pelacakan, namun iklan dari pemilik video/YouTube tetap bisa muncul sesuai kebijakan resmi YouTube. Jika pemutar gagal tampil, klik <strong>Buka di Tab Baru</strong>.
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH / EDIT PERTEMUAN -->
   <div id="pertemuanModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
     <form id="pertemuanForm" onsubmit="savePertemuan(event)" class="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl my-auto">
       <div class="flex items-center justify-between border-b pb-3">
@@ -288,7 +322,7 @@
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1">Pertemuan Ke- / Judul</label>
-          <input id="pJudul" type="text" required placeholder="Contoh: Pertemuan 1 - Sistem Koordinasi" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <input id="pJudul" type="text" required placeholder="Contoh: Pertemuan 1 - Sistem Saraf" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
         </div>
       </div>
 
@@ -328,7 +362,7 @@
 
       <div class="flex justify-end gap-2 pt-2 border-t">
         <button type="button" onclick="closePertemuanModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-sm font-semibold">Batal</button>
-        <button type="submit" class="px-5 py-2 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold">Simpan Pertemuan</button>
+        <button type="submit" class="px-5 py-2 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold">Simpan &amp; Sinkronkan</button>
       </div>
     </form>
   </div>
@@ -337,11 +371,12 @@
   <div id="cloudModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
     <div class="bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-xl">
       <h3 class="font-bold text-base text-slate-900">Pengaturan Cloud Supabase (Khusus Admin)</h3>
-      <input id="sbUrlInput" type="text" placeholder="https://xxxx.supabase.co" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      <p class="text-xs text-slate-500">Isi Project URL &amp; Anon/Publishable Key Supabase agar perubahan di Laptop langsung tampil di HP.</p>
+      <input id="sbUrlInput" type="text" placeholder="https://edxvxcgogqcvgzpzovpn.supabase.co" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
       <input id="sbKeyInput" type="text" placeholder="Supabase Anon / Publishable Key" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeCloudModal()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-sm">Batal</button>
-        <button type="button" onclick="saveCloudConfig()" class="px-4 py-1.5 rounded-lg bg-blue-800 text-white text-sm font-semibold">Simpan &amp; Hubungkan</button>
+        <button type="button" onclick="saveCloudConfig()" class="px-4 py-1.5 rounded-lg bg-blue-800 text-white text-sm font-semibold">Simpan &amp; Sinkronkan</button>
       </div>
     </div>
   </div>
@@ -354,6 +389,12 @@
     ];
 
     const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+    // Isi DEFAULT_CLOUD.key dengan Anon/Publishable Key Supabase agar HP baru langsung terhubung
+    const DEFAULT_CLOUD = {
+      url: 'https://edxvxcgogqcvgzpzovpn.supabase.co',
+      key: ''
+    };
 
     const DEFAULT_GURU = [
       { no: '1', nama: 'SENTOT HARDIONO, S.Pd', nip: '197012152000121001', mapel: 'IPA', kelasRaw: '9.1, 9.2, 9.3' },
@@ -389,15 +430,13 @@
     ];
 
     const STORAGE_KEYS = {
-      session: 'sipintar13_session_v3',
-      guru: 'sipintar13_guru_v3',
-      siswa: 'sipintar13_siswa_v3',
-      pertemuan: 'sipintar13_pertemuan_v3',
-      tugas: 'sipintar13_tugas_v3',
-      cloud: 'sipintar13_cloud_v3'
+      session: 'sipintar13_session_v4',
+      guru: 'sipintar13_guru_v4',
+      siswa: 'sipintar13_siswa_v4',
+      pertemuan: 'sipintar13_pertemuan_v4',
+      tugas: 'sipintar13_tugas_v4',
+      cloud: 'sipintar13_cloud_v4'
     };
-
-    const DEFAULT_CLOUD = { url: 'https://edxvxcgogqcvgzpzovpn.supabase.co', key: '' };
 
     let sbClient = null;
     let currentUser = null;
@@ -429,6 +468,146 @@
     }
     function saveJSON(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
 
+    function getCloudConfig() {
+      const saved = loadJSON(STORAGE_KEYS.cloud, {});
+      return {
+        url: (saved.url || DEFAULT_CLOUD.url || '').trim(),
+        key: (saved.key || DEFAULT_CLOUD.key || '').trim()
+      };
+    }
+
+    function initSupabase() {
+      const cfg = getCloudConfig();
+      const badge = document.getElementById('cloudBadge');
+      if (cfg.url && cfg.key && window.supabase) {
+        sbClient = window.supabase.createClient(cfg.url, cfg.key);
+        badge.textContent = 'Supabase Terhubung';
+      } else {
+        sbClient = null;
+        badge.textContent = 'Mode Lokal (Isi Key Cloud)';
+      }
+    }
+
+    async function syncFromCloud(showAlert = false) {
+      initSupabase();
+      if (!sbClient) {
+        if (showAlert) alert('Kunci API Supabase belum diisi di Pengaturan Cloud (Admin).');
+        return;
+      }
+      const badge = document.getElementById('cloudBadge');
+      badge.textContent = 'Menyinkronkan...';
+      try {
+        const [mRes, tRes, sRes] = await Promise.all([
+          sbClient.from('lms_meetings').select('*').order('tanggal', { ascending: false }),
+          sbClient.from('lms_teachers_official').select('*'),
+          sbClient.from('lms_students_official').select('*')
+        ]);
+
+        if (mRes.error) throw mRes.error;
+
+        if (Array.isArray(mRes.data)) {
+          const mappedMeetings = mRes.data.map(row => ({
+            id: row.id,
+            kelas: normClass(row.kelas),
+            mapel: row.mapel,
+            judul: row.judul,
+            tanggal: row.tanggal,
+            hari: row.hari,
+            visible: Boolean(row.visible),
+            guruNip: row.guru_nip || '',
+            guruNama: row.guru_nama || '',
+            komentar: row.komentar || '',
+            resources: Array.isArray(row.resources_json) ? row.resources_json : []
+          }));
+          saveJSON(STORAGE_KEYS.pertemuan, mappedMeetings);
+        }
+
+        if (!tRes.error && Array.isArray(tRes.data) && tRes.data.length) {
+          saveJSON(STORAGE_KEYS.guru, tRes.data.map(r => ({
+            no: r.no || '',
+            nama: r.nama,
+            nip: r.nip,
+            mapel: r.mapel || '',
+            kelasRaw: r.kelas_raw || ''
+          })));
+        }
+
+        if (!sRes.error && Array.isArray(sRes.data) && sRes.data.length) {
+          saveJSON(STORAGE_KEYS.siswa, sRes.data.map(r => ({
+            nisn: r.nisn,
+            nama: r.nama,
+            kelas: normClass(r.kelas),
+            password: r.password || ''
+          })));
+        }
+
+        badge.textContent = 'Supabase Aktif ✓';
+        if (currentUser) {
+          populateSelects();
+          renderAll();
+        }
+        if (showAlert) alert('Sinkronisasi data dari Supabase berhasil!');
+      } catch (err) {
+        console.error('Sync error:', err);
+        badge.textContent = 'Gagal Sinkron Cloud';
+        if (showAlert) alert('Gagal sinkronisasi ke Supabase: ' + (err.message || err));
+      }
+    }
+
+    async function upsertMeetingToCloud(m) {
+      if (!sbClient) return;
+      const { error } = await sbClient.from('lms_meetings').upsert({
+        id: m.id,
+        kelas: normClass(m.kelas),
+        mapel: m.mapel,
+        judul: m.judul,
+        tanggal: m.tanggal,
+        hari: m.hari,
+        visible: Boolean(m.visible),
+        guru_nip: m.guruNip || '',
+        guru_nama: m.guruNama || '',
+        komentar: m.komentar || '',
+        resources_json: m.resources || [],
+        updated_at: new Date().toISOString()
+      });
+      if (error) {
+        console.error(error);
+        alert('Tersimpan di perangkat ini, tetapi gagal kirim ke Supabase: ' + error.message);
+      } else {
+        document.getElementById('cloudBadge').textContent = 'Supabase Aktif ✓';
+      }
+    }
+
+    async function deleteMeetingFromCloud(id) {
+      if (!sbClient) return;
+      await sbClient.from('lms_meetings').delete().eq('id', id);
+    }
+
+    async function syncMasterGuruToCloud(list) {
+      if (!sbClient) return;
+      await sbClient.from('lms_teachers_official').delete().neq('id', '');
+      const payload = list.map((g, idx) => ({
+        id: `${g.nip}_${idx + 1}`,
+        no: g.no || '',
+        nama: g.nama,
+        nip: g.nip,
+        mapel: g.mapel || '',
+        kelas_raw: g.kelasRaw || ''
+      }));
+      if (payload.length) await sbClient.from('lms_teachers_official').upsert(payload);
+    }
+
+    async function syncMasterSiswaToCloud(list) {
+      if (!sbClient) return;
+      const payload = list.map(s => ({
+        nisn: s.nisn,
+        nama: s.nama,
+        kelas: normClass(s.kelas),
+        password: s.password || ''
+      }));
+      if (payload.length) await sbClient.from('lms_students_official').upsert(payload);
+    }
+
     function getGuruList() {
       const list = loadJSON(STORAGE_KEYS.guru, null);
       if (!Array.isArray(list) || !list.length) { saveJSON(STORAGE_KEYS.guru, DEFAULT_GURU); return DEFAULT_GURU; }
@@ -448,18 +627,6 @@
       return loadJSON(STORAGE_KEYS.tugas, [
         { id: 't1', judul: 'Resume Rangka & Sistem Gerak', kelas: '9.1', submissions: [] }
       ]);
-    }
-
-    function initSupabase() {
-      const cfg = { ...DEFAULT_CLOUD, ...loadJSON(STORAGE_KEYS.cloud, {}) };
-      const badge = document.getElementById('cloudBadge');
-      if (cfg.url && cfg.key && window.supabase) {
-        sbClient = window.supabase.createClient(cfg.url, cfg.key);
-        badge.textContent = 'Supabase Aktif';
-      } else {
-        sbClient = null;
-        badge.textContent = cfg.url ? 'Supabase Siap (Lokal)' : 'Mode Lokal';
-      }
     }
 
     function isAdmin() { return currentUser?.role === 'admin'; }
@@ -520,24 +687,33 @@
       return '';
     }
 
+    function openYouTubeModal(videoId, title, originalUrl) {
+      const modal = document.getElementById('ytModal');
+      const frame = document.getElementById('ytModalFrame');
+      const titleEl = document.getElementById('ytModalTitle');
+      const openBtn = document.getElementById('ytOpenTabBtn');
+
+      titleEl.textContent = title || 'Video Pembelajaran';
+      openBtn.href = originalUrl || `https://www.youtube.com/watch?v=${videoId}`;
+      frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1`;
+      modal.classList.remove('hidden');
+    }
+
+    function closeYouTubeModal() {
+      const modal = document.getElementById('ytModal');
+      const frame = document.getElementById('ytModalFrame');
+      frame.src = '';
+      modal.classList.add('hidden');
+    }
+
     function getFileVisualMeta(jenis, url) {
       const j = String(jenis || '').toUpperCase();
       const u = String(url || '').toLowerCase();
-      if (j === 'PPT' || /\.(ppt|pptx)(\?|$)/.test(u)) {
-        return { label: 'PPT', badge: 'bg-orange-600', border: 'border-orange-200', bg: 'bg-orange-50', icon: '📊' };
-      }
-      if (j === 'WORD' || /\.(doc|docx)(\?|$)/.test(u)) {
-        return { label: 'WORD', badge: 'bg-blue-700', border: 'border-blue-200', bg: 'bg-blue-50', icon: '📄' };
-      }
-      if (j === 'EXCEL' || /\.(xls|xlsx|csv)(\?|$)/.test(u)) {
-        return { label: 'EXCEL', badge: 'bg-emerald-700', border: 'border-emerald-200', bg: 'bg-emerald-50', icon: '📗' };
-      }
-      if (j === 'PDF' || /\.pdf(\?|$)/.test(u)) {
-        return { label: 'PDF', badge: 'bg-rose-700', border: 'border-rose-200', bg: 'bg-rose-50', icon: '📕' };
-      }
-      if (j === 'FOTO' || /\.(png|jpe?g|gif|webp)(\?|$)/.test(u)) {
-        return { label: 'FOTO', badge: 'bg-purple-700', border: 'border-purple-200', bg: 'bg-purple-50', icon: '🖼️' };
-      }
+      if (j === 'PPT' || /\.(ppt|pptx)(\?|$)/.test(u)) return { label: 'PPT', badge: 'bg-orange-600', border: 'border-orange-200', bg: 'bg-orange-50', icon: '📊' };
+      if (j === 'WORD' || /\.(doc|docx)(\?|$)/.test(u)) return { label: 'WORD', badge: 'bg-blue-700', border: 'border-blue-200', bg: 'bg-blue-50', icon: '📄' };
+      if (j === 'EXCEL' || /\.(xls|xlsx|csv)(\?|$)/.test(u)) return { label: 'EXCEL', badge: 'bg-emerald-700', border: 'border-emerald-200', bg: 'bg-emerald-50', icon: '📗' };
+      if (j === 'PDF' || /\.pdf(\?|$)/.test(u)) return { label: 'PDF', badge: 'bg-rose-700', border: 'border-rose-200', bg: 'bg-rose-50', icon: '📕' };
+      if (j === 'FOTO' || /\.(png|jpe?g|gif|webp)(\?|$)/.test(u)) return { label: 'FOTO', badge: 'bg-purple-700', border: 'border-purple-200', bg: 'bg-purple-50', icon: '🖼️' };
       return { label: j || 'LINK', badge: 'bg-slate-800', border: 'border-slate-200', bg: 'bg-slate-50', icon: '🔗' };
     }
 
@@ -550,25 +726,35 @@
       const rawUrl = (r.url || '').trim();
       const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '#';
       const ytId = extractYouTubeId(safeUrl);
-      const title = escapeHtml(r.judul || getDomainLabel(safeUrl));
+      const titleText = r.judul || getDomainLabel(safeUrl);
+      const title = escapeHtml(titleText);
       const domain = escapeHtml(getDomainLabel(safeUrl));
 
       if (ytId) {
         const thumb = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
         return `
-          <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer"
-            class="group w-56 rounded-xl border border-red-200 bg-white overflow-hidden shadow-sm hover:shadow transition flex flex-col">
-            <div class="relative aspect-video bg-slate-900 overflow-hidden">
-              <img src="${thumb}" alt="${title}" loading="lazy"
-                onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center text-white text-xs font-bold\\'>▶ YouTube</div>'"
-                class="w-full h-full object-cover group-hover:scale-105 transition duration-200" />
-              <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">YOUTUBE</span>
+          <div class="w-56 rounded-xl border border-red-200 bg-white overflow-hidden shadow-sm hover:shadow transition flex flex-col">
+            <button type="button" onclick='openYouTubeModal(${JSON.stringify(ytId)}, ${JSON.stringify(titleText)}, ${JSON.stringify(safeUrl)})'
+              class="group text-left flex-1 flex flex-col">
+              <div class="relative aspect-video w-full bg-slate-900 overflow-hidden">
+                <img src="${thumb}" alt="${title}" loading="lazy"
+                  onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center text-white text-xs font-bold\\'>▶ YouTube</div>'"
+                  class="w-full h-full object-cover group-hover:scale-105 transition duration-200" />
+                <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">YOUTUBE</span>
+                <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 text-white text-[10px] font-semibold">▶ Putar</span>
+              </div>
+              <div class="p-2.5">
+                <div class="text-xs font-bold text-slate-900 line-clamp-2">${title}</div>
+                <div class="text-[10px] text-slate-500 mt-1">${domain}</div>
+              </div>
+            </button>
+            <div class="px-2.5 pb-2 pt-1 border-t border-slate-100 flex items-center justify-between text-[10px]">
+              <span class="text-emerald-700 font-semibold">No-Cookie</span>
+              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline font-semibold">
+                Tab Baru ↗
+              </a>
             </div>
-            <div class="p-2.5 text-left">
-              <div class="text-xs font-bold text-slate-900 line-clamp-2">${title}</div>
-              <div class="text-[10px] text-slate-500 mt-1">${domain}</div>
-            </div>
-          </a>
+          </div>
         `;
       }
 
@@ -599,7 +785,6 @@
         : `<svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>`;
     }
 
-    // Login
     document.getElementById('loginRole').addEventListener('change', (e) => {
       const role = e.target.value;
       const label = document.getElementById('loginIdLabel');
@@ -609,8 +794,10 @@
       else { label.textContent = 'Username Admin'; input.placeholder = 'admin'; }
     });
 
-    document.getElementById('loginForm').addEventListener('submit', (e) => {
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      await syncFromCloud(false);
+
       const role = document.getElementById('loginRole').value;
       const id = document.getElementById('loginId').value.trim();
       const pass = document.getElementById('loginPass').value.trim();
@@ -647,14 +834,14 @@
     }
 
     function logout() {
+      closeYouTubeModal();
       currentUser = null;
       localStorage.removeItem(STORAGE_KEYS.session);
       document.getElementById('appScreen').classList.add('hidden');
       document.getElementById('loginScreen').classList.remove('hidden');
     }
 
-    function bootApp() {
-      initSupabase();
+    async function bootApp() {
       document.getElementById('loginScreen').classList.add('hidden');
       document.getElementById('appScreen').classList.remove('hidden');
       document.getElementById('userNameDisplay').textContent = currentUser.name;
@@ -677,6 +864,7 @@
       populateSelects();
       switchTab(activeTab === 'master' && !isAdmin() ? 'pertemuan' : activeTab);
       renderAll();
+      await syncFromCloud(false);
     }
 
     function populateSelects() {
@@ -836,9 +1024,7 @@
       document.getElementById('pertemuanModal').classList.remove('hidden');
     }
 
-    function closePertemuanModal() {
-      document.getElementById('pertemuanModal').classList.add('hidden');
-    }
+    function closePertemuanModal() { document.getElementById('pertemuanModal').classList.add('hidden'); }
 
     function addResourceRow(jenis = 'PDF', judul = '', url = '') {
       const div = document.createElement('div');
@@ -847,7 +1033,7 @@
         <select class="res-jenis sm:col-span-2 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">
           ${['Video','PPT','Word','Excel','PDF','Foto','Link'].map(opt => `<option ${opt===jenis?'selected':''}>${opt}</option>`).join('')}
         </select>
-        <input type="text" value="${escapeHtml(judul)}" placeholder="Nama bahan (misal: Slide Bab 2)"
+        <input type="text" value="${escapeHtml(judul)}" placeholder="Nama bahan (misal: Video Sistem Saraf)"
           class="res-judul sm:col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
         <input type="text" value="${escapeHtml(url)}" placeholder="https://..."
           class="res-url sm:col-span-5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
@@ -856,7 +1042,7 @@
       document.getElementById('pResourcesList').appendChild(div);
     }
 
-    function savePertemuan(e) {
+    async function savePertemuan(e) {
       e.preventDefault();
       if (isSiswa()) return;
       const id = document.getElementById('pId').value;
@@ -893,9 +1079,10 @@
       saveJSON(STORAGE_KEYS.pertemuan, list);
       closePertemuanModal();
       renderPertemuan();
+      await upsertMeetingToCloud(payload);
     }
 
-    function toggleVisibility(id) {
+    async function toggleVisibility(id) {
       if (isSiswa()) return;
       const list = getPertemuanList();
       const item = list.find(x => x.id === id);
@@ -903,13 +1090,15 @@
       item.visible = !item.visible;
       saveJSON(STORAGE_KEYS.pertemuan, list);
       renderPertemuan();
+      await upsertMeetingToCloud(item);
     }
 
-    function deletePertemuan(id) {
+    async function deletePertemuan(id) {
       if (isSiswa()) return;
       if (!confirm('Hapus pertemuan ini?')) return;
       saveJSON(STORAGE_KEYS.pertemuan, getPertemuanList().filter(x => x.id !== id));
       renderPertemuan();
+      await deleteMeetingFromCloud(id);
     }
 
     function renderTugas() {
@@ -1027,7 +1216,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         const wb = XLSX.read(evt.target.result, { type: 'array' });
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
         const parsed = [];
@@ -1041,6 +1230,8 @@
         if (!parsed.length || !confirm(`Ganti data guru saat ini dengan ${parsed.length} baris hasil impor?`)) return;
         saveJSON(STORAGE_KEYS.guru, parsed);
         renderAll();
+        await syncMasterGuruToCloud(parsed);
+        alert('Data guru berhasil diimpor & disinkronkan.');
       };
       reader.readAsArrayBuffer(file);
       e.target.value = '';
@@ -1051,7 +1242,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         const wb = XLSX.read(evt.target.result, { type: 'array' });
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
         const parsed = [];
@@ -1062,30 +1253,33 @@
         if (!parsed.length) return;
         saveJSON(STORAGE_KEYS.siswa, parsed);
         renderAdminMaster();
+        await syncMasterSiswaToCloud(parsed);
+        alert(`Berhasil mengimpor & menyinkronkan ${parsed.length} siswa.`);
       };
       reader.readAsArrayBuffer(file);
       e.target.value = '';
     }
 
-    function resetGuruDefault() {
+    async function resetGuruDefault() {
       if (!isAdmin() || !confirm('Kembalikan data guru ke bawaan?')) return;
       saveJSON(STORAGE_KEYS.guru, DEFAULT_GURU);
       renderAll();
+      await syncMasterGuruToCloud(DEFAULT_GURU);
     }
 
     function openCloudModal() {
       if (!isAdmin()) return;
-      const cfg = { ...DEFAULT_CLOUD, ...loadJSON(STORAGE_KEYS.cloud, {}) };
+      const cfg = getCloudConfig();
       document.getElementById('sbUrlInput').value = cfg.url || '';
       document.getElementById('sbKeyInput').value = cfg.key || '';
       document.getElementById('cloudModal').classList.remove('hidden');
     }
     function closeCloudModal() { document.getElementById('cloudModal').classList.add('hidden'); }
-    function saveCloudConfig() {
+    async function saveCloudConfig() {
       if (!isAdmin()) return;
       saveJSON(STORAGE_KEYS.cloud, { url: document.getElementById('sbUrlInput').value.trim(), key: document.getElementById('sbKeyInput').value.trim() });
       closeCloudModal();
-      initSupabase();
+      await syncFromCloud(true);
     }
     function escapeHtml(str) {
       return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
