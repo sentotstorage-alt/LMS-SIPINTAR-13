@@ -500,6 +500,7 @@
     let currentUser = null;
     let activeTab = 'pertemuan';
     let adminSelectedGuruNip = '';
+    let siswaSelectedGuruKey = '';
 
     function normClass(val) { return String(val || '').trim().replace(/\s+/g, ''); }
 
@@ -778,6 +779,53 @@
       return Array.from(map.values()).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
     }
 
+    function getSiswaGuruCards() {
+      const myClass = normClass(currentUser?.kelas);
+      const guruRows = getGuruList().filter(g => parseClasses(g.kelasRaw).includes(myClass));
+      const meetings = getPertemuanList().filter(p =>
+        (p.kelasList || []).includes(myClass) && isMeetingVisibleForClass(p, myClass)
+      );
+
+      const map = new Map();
+
+      for (const g of guruRows) {
+        const nip = String(g.nip || '').trim();
+        const mapel = String(g.mapel || '').trim();
+        const key = `${nip || g.nama}|${mapel.toUpperCase()}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            key,
+            nip,
+            nama: g.nama || nip,
+            mapel: mapel || 'Mapel',
+            pertemuanCount: 0,
+            resourceCount: 0
+          });
+        }
+      }
+
+      for (const p of meetings) {
+        const nip = String(p.guruNip || '').trim();
+        const mapel = String(p.mapel || '').trim();
+        const key = `${nip || p.guruNama}|${mapel.toUpperCase()}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            key,
+            nip,
+            nama: p.guruNama || 'Guru',
+            mapel: mapel || 'Mapel',
+            pertemuanCount: 0,
+            resourceCount: 0
+          });
+        }
+        const card = map.get(key);
+        card.pertemuanCount += 1;
+        card.resourceCount += (p.resources || []).length;
+      }
+
+      return Array.from(map.values()).sort((a, b) => a.mapel.localeCompare(b.mapel, 'id') || a.nama.localeCompare(b.nama, 'id'));
+    }
+
     function selectAdminGuru(nip) {
       adminSelectedGuruNip = nip;
       populateSelects();
@@ -787,6 +835,16 @@
     function clearAdminGuru() {
       adminSelectedGuruNip = '';
       populateSelects();
+      renderPertemuan();
+    }
+
+    function selectSiswaGuru(key) {
+      siswaSelectedGuruKey = key;
+      renderPertemuan();
+    }
+
+    function clearSiswaGuru() {
+      siswaSelectedGuruKey = '';
       renderPertemuan();
     }
 
@@ -1168,6 +1226,7 @@
       closeYouTubeModal();
       closeDocModal();
       adminSelectedGuruNip = '';
+      siswaSelectedGuruKey = '';
       currentUser = null;
       localStorage.removeItem(STORAGE_KEYS.session);
       document.getElementById('appScreen').classList.add('hidden');
@@ -1189,7 +1248,7 @@
       if (isAdmin()) {
         banner.innerHTML = '<span><strong>Mode Admin:</strong> Pilih nama guru untuk melihat kegiatan KBM-nya, 1 pertemuan bisa di-share ke banyak kelas sekaligus, kelola master Excel, dan pengaturan cloud.</span>';
       } else if (isSiswa()) {
-        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Menampilkan pertemuan yang dibuka untuk kelas Anda. Klik <strong>Lihat Utuh</strong> untuk membaca atau <strong>Download</strong> untuk menyimpan materi.</span>`;
+        banner.innerHTML = `<span><strong>Mode Siswa (Kelas ${currentUser.kelas}):</strong> Klik kartu guru/mapel untuk membuka pertemuan dan bahan ajarnya. Klik <strong>Lihat Utuh</strong> untuk membaca atau <strong>Download</strong> untuk menyimpan materi.</span>`;
       } else {
         banner.innerHTML = `<span><strong>Mode Guru:</strong> Kelola 1 pertemuan untuk rombel <strong>${getAllowedClasses().join(', ') || '-'}</strong> tanpa duplikasi kartu.</span>`;
       }
@@ -1303,6 +1362,40 @@
         return;
       }
 
+      if (isSiswa() && !siswaSelectedGuruKey) {
+        document.getElementById('pertemuanSubtitle').textContent =
+          `Klik kartu guru / mapel Kelas ${currentUser.kelas} untuk membuka pertemuan dan bahan ajarnya.`;
+        const cards = getSiswaGuruCards();
+        if (!cards.length) {
+          container.innerHTML = '<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada guru atau pertemuan aktif untuk kelas Anda.</div>';
+          return;
+        }
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${cards.map(c => `
+              <button type="button" onclick='selectSiswaGuru(${JSON.stringify(c.key)})'
+                class="text-left rounded-xl border border-slate-200 hover:border-blue-600 bg-white hover:bg-blue-50/40 p-4 transition shadow-sm space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-slate-900 text-sm">${escapeHtml(c.nama)}</div>
+                    <div class="text-[11px] text-slate-500">NIP: ${escapeHtml(c.nip || '-')}</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full bg-blue-900 text-white text-[11px] font-bold shrink-0">
+                    ${c.pertemuanCount} KBM
+                  </span>
+                </div>
+                <div class="text-xs text-sky-900 font-semibold">${escapeHtml(c.mapel)}</div>
+                <div class="pt-1 text-[11px] font-semibold text-blue-700 flex items-center justify-between">
+                  <span>${c.resourceCount} bahan ajar</span>
+                  <span>Buka KBM →</span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        `;
+        return;
+      }
+
       const allowed = new Set(getAllowedClasses());
       const kFilter = document.getElementById('filterPertemuanKelas').value || (isSiswa() ? currentUser.kelas : 'ALL');
       const mFilter = document.getElementById('filterPertemuanMapel').value || 'ALL';
@@ -1318,7 +1411,13 @@
           if (!classes.length) return false;
           if (kFilter !== 'ALL' && !classes.includes(kFilter)) return false;
           if (mFilter !== 'ALL' && String(p.mapel).toUpperCase() !== String(mFilter).toUpperCase()) return false;
-          if (isSiswa()) return isMeetingVisibleForClass(p, currentUser.kelas);
+          if (isSiswa()) {
+            if (!isMeetingVisibleForClass(p, currentUser.kelas)) return false;
+            if (siswaSelectedGuruKey) {
+              const key = `${String(p.guruNip || '').trim() || p.guruNama}|${String(p.mapel || '').trim().toUpperCase()}`;
+              if (key !== siswaSelectedGuruKey) return false;
+            }
+          }
           return true;
         })
         .sort((a, b) => comparePertemuan(a, b, sortMode));
@@ -1332,7 +1431,13 @@
           Kegiatan KBM: <strong>${escapeHtml(guruCard?.nama || adminSelectedGuruNip)}</strong>
         `;
       } else if (isSiswa()) {
-        document.getElementById('pertemuanSubtitle').textContent = `Daftar pertemuan aktif Kelas ${currentUser.kelas}`;
+        const card = getSiswaGuruCards().find(g => g.key === siswaSelectedGuruKey);
+        document.getElementById('pertemuanSubtitle').innerHTML = `
+          <button type="button" onclick="clearSiswaGuru()" class="mr-2 px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold no-print">
+            ← Daftar Guru &amp; Mapel
+          </button>
+          Kelas ${escapeHtml(currentUser.kelas)} • <strong>${escapeHtml(card?.mapel || '')}</strong> — ${escapeHtml(card?.nama || '')}
+        `;
       } else {
         document.getElementById('pertemuanSubtitle').textContent = '1 pertemuan dapat dibagikan ke 1 atau beberapa kelas sekaligus tanpa menduplikasi kartu.';
       }
