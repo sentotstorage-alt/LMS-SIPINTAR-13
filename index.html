@@ -142,6 +142,13 @@
                 class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white">
                 <option value="ALL">Semua Mapel</option>
               </select>
+              <select id="sortPertemuan" onchange="renderPertemuan()"
+                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white">
+                <option value="pertemuan_asc" selected>Urut: Pertemuan 1 → N</option>
+                <option value="pertemuan_desc">Urut: Pertemuan N → 1</option>
+                <option value="tanggal_desc">Urut: Tanggal Terbaru</option>
+                <option value="tanggal_asc">Urut: Tanggal Terlama</option>
+              </select>
               <button id="btnTambahPertemuan" type="button" onclick="openPertemuanModal()"
                 class="hidden px-4 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold">
                 + Tambah Pertemuan
@@ -766,6 +773,29 @@
       if (!isNaN(d.getTime())) document.getElementById('pHari').value = HARI_ID[d.getDay()];
     }
 
+    function extractPertemuanNum(judul) {
+      const m = String(judul || '').match(/pertemuan\s*(\d+)/i);
+      return m ? parseInt(m[1], 10) : Number.MAX_SAFE_INTEGER;
+    }
+
+    function comparePertemuan(a, b, mode) {
+      const numA = extractPertemuanNum(a.judul);
+      const numB = extractPertemuanNum(b.judul);
+      const dateA = String(a.tanggal || '');
+      const dateB = String(b.tanggal || '');
+
+      if (mode === 'pertemuan_asc') {
+        return (numA - numB) || dateA.localeCompare(dateB) || String(a.judul || '').localeCompare(String(b.judul || ''));
+      }
+      if (mode === 'pertemuan_desc') {
+        return (numB - numA) || dateB.localeCompare(dateA) || String(b.judul || '').localeCompare(String(a.judul || ''));
+      }
+      if (mode === 'tanggal_asc') {
+        return dateA.localeCompare(dateB) || (numA - numB);
+      }
+      return dateB.localeCompare(dateA) || (numB - numA);
+    }
+
     function extractYouTubeId(url) {
       if (!url) return '';
       const patterns = [
@@ -1160,6 +1190,7 @@
       const allowed = new Set(getAllowedClasses());
       const kFilter = document.getElementById('filterPertemuanKelas').value || (isSiswa() ? currentUser.kelas : 'ALL');
       const mFilter = document.getElementById('filterPertemuanMapel').value || 'ALL';
+      const sortMode = document.getElementById('sortPertemuan')?.value || 'pertemuan_asc';
 
       const items = getPertemuanList()
         .filter(p => {
@@ -1170,7 +1201,7 @@
           if (isSiswa()) return isMeetingVisibleForClass(p, currentUser.kelas);
           return true;
         })
-        .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')));
+        .sort((a, b) => comparePertemuan(a, b, sortMode));
 
       document.getElementById('pertemuanSubtitle').textContent = isSiswa()
         ? `Daftar pertemuan aktif Kelas ${currentUser.kelas}`
